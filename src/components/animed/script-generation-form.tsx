@@ -1,7 +1,8 @@
 
 "use client";
 
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
+import Image from 'next/image';
 import { useForm, type SubmitHandler } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import * as z from 'zod';
@@ -10,11 +11,12 @@ import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle }
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from '@/components/ui/form';
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { Textarea } from '@/components/ui/textarea';
 import { useToast } from '@/hooks/use-toast';
-import { generateEducationalScript, type GenerateEducationalScriptOutput } from '@/ai/flows/generate-educational-script';
-import { generateVoiceOver, type GenerateVoiceOverOutput } from '@/ai/flows/generate-voice-over-flow';
-import { Loader2, PencilLine, Volume2 } from 'lucide-react';
+import { generateEducationalScript, type GenerateEducationalScriptOutput, type Scene } from '@/ai/flows/generate-educational-script';
+import { generateVoiceOver } from '@/ai/flows/generate-voice-over-flow';
+import { generateSceneImage } from '@/ai/flows/generate-scene-image-flow';
+import { Loader2, PencilLine, Volume2, Image as ImageIcon, CheckCircle } from 'lucide-react';
+import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from '@/components/ui/accordion';
 
 const storyStyles = ["Pushpa", "Baahubali", "Sci-fi", "Anime", "Mythological"] as const;
 
@@ -25,11 +27,22 @@ const formSchema = z.object({
 
 type FormValues = z.infer<typeof formSchema>;
 
+interface SceneWithImage extends Scene {
+  imageDataUri?: string;
+  imageGenerated?: boolean;
+  imageError?: boolean;
+}
+
 export function ScriptGenerationForm() {
   const [isGeneratingScript, setIsGeneratingScript] = useState(false);
+  const [isGeneratingImages, setIsGeneratingImages] = useState(false);
   const [isGeneratingAudio, setIsGeneratingAudio] = useState(false);
-  const [scriptResult, setScriptResult] = useState<GenerateEducationalScriptOutput | null>(null);
+  
+  const [scriptOutput, setScriptOutput] = useState<GenerateEducationalScriptOutput | null>(null);
+  const [storyboardScenes, setStoryboardScenes] = useState<SceneWithImage[]>([]);
   const [audioUrl, setAudioUrl] = useState<string | null>(null);
+  const [imagesGeneratedCount, setImagesGeneratedCount] = useState(0);
+
   const { toast } = useToast();
 
   const form = useForm<FormValues>({
@@ -40,11 +53,27 @@ export function ScriptGenerationForm() {
     },
   });
 
-  const handleGenerateVoice = async (scriptText: string) => {
+  const constructFullTextFromScenes = (scenes: Scene[]): string => {
+    return scenes.map(scene => {
+      const sceneTexts: string[] = [scene.settingDescription];
+      scene.dialogueAndNarratorLines.forEach(line => {
+        sceneTexts.push(`${line.characterName}: ${line.line}`);
+      });
+      return sceneTexts.join('\n');
+    }).join('\n\n---\n\n');
+  };
+
+  const handleGenerateVoice = async (scenes: Scene[]) => {
+    if (!scenes || scenes.length === 0) {
+      toast({ title: "Audio Generation Skipped", description: "No script content to generate voice-over.", variant: "default" });
+      return;
+    }
     setIsGeneratingAudio(true);
     setAudioUrl(null);
+    const fullScriptText = constructFullTextFromScenes(scenes);
+
     try {
-      const voiceResult = await generateVoiceOver({ scriptText });
+      const voiceResult = await generateVoiceOver({ scriptText: fullScriptText });
       setAudioUrl(voiceResult.audioDataUri);
       toast({
         title: "Voice Generated!",
@@ -62,31 +91,82 @@ export function ScriptGenerationForm() {
     }
   };
 
+  const handleGenerateSceneImages = async (scenes: Scene[]) => {
+    if (!scenes || scenes.length === 0) {
+      return;
+    }
+    setIsGeneratingImages(true);
+    setImagesGeneratedCount(0);
+    const scenesWithImages: SceneWithImage[] = scenes.map(scene => ({ ...scene, imageGenerated: false, imageError: false }));
+    setStoryboardScenes(scenesWithImages); // Initial set with placeholders
+
+    let generatedCount = 0;
+    for (let i = 0; i < scenes.length; i++) {
+      try {
+        const imageResult = await generateSceneImage({ imagePrompt: scenes[i].imagePrompt });
+        scenesWithImages[i].imageDataUri = imageResult.imageDataUri;
+        scenesWithImages[i].imageGenerated = true;
+        toast({
+          title: `Image for Scene ${scenes[i].sceneNumber} Ready!`,
+          description: imageResult.feedback,
+          variant: imageResult.imageDataUri.includes('Error') || imageResult.imageDataUri.includes('Failed') ? "destructive" : "default",
+        });
+      } catch (error) {
+        console.error(`Error generating image for scene ${scenes[i].sceneNumber}:`, error);
+        scenesWithImages[i].imageDataUri = 'https://placehold.co/600x400.png?text=Error'; // Placeholder on error
+        scenesWithImages[i].imageError = true;
+        toast({
+          title: `Image Error for Scene ${scenes[i].sceneNumber}`,
+          description: "Failed to generate image.",
+          variant: "destructive",
+        });
+      }
+      generatedCount++;
+      setImagesGeneratedCount(generatedCount);
+      // Update state incrementally to show images as they arrive
+      setStoryboardScenes([...scenesWithImages]); 
+    }
+    setIsGeneratingImages(false);
+  };
+
   const onSubmit: SubmitHandler<FormValues> = async (data) => {
     setIsGeneratingScript(true);
-    setIsGeneratingAudio(false); // Reset audio state
-    setScriptResult(null);
+    setIsGeneratingImages(false);
+    setIsGeneratingAudio(false);
+    setScriptOutput(null);
+    setStoryboardScenes([]);
     setAudioUrl(null);
+    setImagesGeneratedCount(0);
 
     try {
       const result = await generateEducationalScript({
         question: data.question,
         style: data.style,
       });
-      setScriptResult(result);
+      setScriptOutput(result);
       toast({
         title: "Script Generated!",
         description: result.progress,
       });
-      // If script generation is successful, proceed to generate voice
-      if (result.script) {
-        await handleGenerateVoice(result.script);
+
+      if (result.scenes && result.scenes.length > 0) {
+        // Kick off image and audio generation in parallel if scenes exist
+        await Promise.all([
+          handleGenerateSceneImages(result.scenes),
+          handleGenerateVoice(result.scenes) 
+        ]);
+      } else {
+        toast({
+          title: "No Scenes Generated",
+          description: "The script generation did not produce any scenes.",
+          variant: "default"
+        });
       }
     } catch (error) {
       console.error("Error generating script:", error);
       toast({
         title: "Script Generation Error",
-        description: "Failed to generate script. Please try again.",
+        description: (error as Error).message || "Failed to generate script. Please try again.",
         variant: "destructive",
       });
     } finally {
@@ -94,16 +174,17 @@ export function ScriptGenerationForm() {
     }
   };
 
-  const isSubmitting = isGeneratingScript || isGeneratingAudio;
+  const isSubmitting = isGeneratingScript || isGeneratingImages || isGeneratingAudio;
+  const totalScenes = scriptOutput?.scenes?.length || 0;
 
   return (
     <Card className="shadow-lg">
       <CardHeader>
         <div className="flex items-center gap-3">
           <PencilLine className="h-8 w-8 text-primary" />
-          <CardTitle className="text-3xl">Create Your Educational Script</CardTitle>
+          <CardTitle className="text-3xl">Create Your Storyboard</CardTitle>
         </div>
-        <CardDescription>Enter a topic and choose a story style to generate an anime-style educational script and voice-over.</CardDescription>
+        <CardDescription>Enter a topic and style to generate an educational script, scene images, and voice-over.</CardDescription>
       </CardHeader>
       <Form {...form}>
         <form onSubmit={form.handleSubmit(onSubmit)}>
@@ -148,46 +229,107 @@ export function ScriptGenerationForm() {
           </CardContent>
           <CardFooter>
             <Button type="submit" disabled={isSubmitting} size="lg" className="w-full text-lg">
-              {isGeneratingScript && (
-                <>
-                  <Loader2 className="mr-2 h-5 w-5 animate-spin" />
-                  Generating Script...
-                </>
-              )}
-              {!isGeneratingScript && isGeneratingAudio && (
-                <>
-                  <Loader2 className="mr-2 h-5 w-5 animate-spin" />
-                  Generating Voice...
-                </>
-              )}
-              {!isGeneratingScript && !isGeneratingAudio && (
-                'Generate Script & Voice'
+              {isGeneratingScript ? (
+                <> <Loader2 className="mr-2 h-5 w-5 animate-spin" /> Generating Script... </>
+              ) : isGeneratingImages ? (
+                <> <Loader2 className="mr-2 h-5 w-5 animate-spin" /> Generating Images ({imagesGeneratedCount}/{totalScenes})... </>
+              ) : isGeneratingAudio ? (
+                <> <Loader2 className="mr-2 h-5 w-5 animate-spin" /> Generating Voice... </>
+              ) : (
+                'Generate Storyboard & Voice'
               )}
             </Button>
           </CardFooter>
         </form>
       </Form>
-      {scriptResult && (
-        <CardContent className="mt-6 border-t pt-6">
-          <h3 className="text-2xl font-semibold mb-2 font-headline">Generated Script</h3>
-          <p className="text-sm text-muted-foreground mb-4 italic">{scriptResult.progress}</p>
-          <Textarea
-            readOnly
-            value={scriptResult.script}
-            className="min-h-[300px] text-base bg-muted/30"
-            aria-label="Generated script"
-          />
-        </CardContent>
-      )}
-      {audioUrl && (
-        <CardContent className="mt-6 border-t pt-6">
-           <div className="flex items-center gap-3 mb-4">
-            <Volume2 className="h-7 w-7 text-primary" />
-            <h3 className="text-2xl font-semibold font-headline">Voice Output</h3>
+
+      {scriptOutput && (
+        <CardContent className="mt-6 border-t pt-6 space-y-6">
+          <div>
+            <h3 className="text-2xl font-semibold mb-1 font-headline">{scriptOutput.storyTitle || "Generated Story"}</h3>
+            <p className="text-sm text-muted-foreground mb-4 italic">{scriptOutput.progress}</p>
           </div>
-          <audio controls src={audioUrl} className="w-full">
-            Your browser does not support the audio element.
-          </audio>
+
+          {audioUrl && (
+            <div className="border-b pb-6 mb-6">
+              <div className="flex items-center gap-3 mb-2">
+                <Volume2 className="h-7 w-7 text-primary" />
+                <h4 className="text-xl font-semibold font-headline">Full Story Voice Output</h4>
+              </div>
+              <audio controls src={audioUrl} className="w-full">
+                Your browser does not support the audio element.
+              </audio>
+            </div>
+          )}
+          
+          <h4 className="text-xl font-semibold font-headline mb-2">Storyboard Scenes</h4>
+          {storyboardScenes.length > 0 ? (
+            <Accordion type="single" collapsible className="w-full">
+              {storyboardScenes.map((scene, index) => (
+                <AccordionItem value={`scene-${scene.sceneNumber}`} key={scene.sceneNumber}>
+                  <AccordionTrigger className="text-lg hover:no-underline">
+                    <div className="flex items-center gap-2">
+                       {scene.imageGenerated && !scene.imageError ? <CheckCircle className="h-5 w-5 text-green-500"/> : isGeneratingImages && imagesGeneratedCount <= index ? <Loader2 className="h-5 w-5 animate-spin text-primary"/> : <ImageIcon className="h-5 w-5 text-muted-foreground"/> }
+                      Scene {scene.sceneNumber}: {scene.title}
+                    </div>
+                  </AccordionTrigger>
+                  <AccordionContent className="space-y-4 pt-4">
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4 items-start">
+                      <div>
+                        {scene.imageDataUri ? (
+                          <Image
+                            src={scene.imageDataUri}
+                            alt={`Scene ${scene.sceneNumber} - ${scene.title}`}
+                            width={600}
+                            height={400}
+                            className="rounded-md border shadow-md aspect-video object-cover"
+                            data-ai-hint={scene.title.toLowerCase().split(' ').slice(0,2).join(' ') || "animation scene"}
+                          />
+                        ) : isGeneratingImages ? (
+                           <div className="w-full aspect-video bg-muted rounded-md flex items-center justify-center">
+                             <Loader2 className="h-8 w-8 animate-spin text-primary" />
+                           </div>
+                        ) : (
+                          <div className="w-full aspect-video bg-muted rounded-md flex items-center justify-center" data-ai-hint="placeholder scene">
+                             <ImageIcon className="h-12 w-12 text-muted-foreground" />
+                          </div>
+                        )}
+                        <p className="text-xs text-muted-foreground mt-1 italic">Image Prompt: {scene.imagePrompt}</p>
+                      </div>
+                      <div className="space-y-3">
+                        <div>
+                          <h5 className="font-semibold text-md">Setting:</h5>
+                          <p className="text-sm text-foreground/90">{scene.settingDescription}</p>
+                        </div>
+                        {scene.charactersInScene && scene.charactersInScene.length > 0 && (
+                          <div>
+                            <h5 className="font-semibold text-md">Characters & Actions:</h5>
+                            <ul className="list-disc list-inside text-sm space-y-1">
+                              {scene.charactersInScene.map((char, charIdx) => (
+                                <li key={charIdx}><strong>{char.characterName}:</strong> {char.actionOrExpression}</li>
+                              ))}
+                            </ul>
+                          </div>
+                        )}
+                        <div>
+                          <h5 className="font-semibold text-md">Dialogue & Narration:</h5>
+                          <div className="space-y-1 text-sm max-h-60 overflow-y-auto pr-2 rounded-md bg-muted/30 p-2">
+                            {scene.dialogueAndNarratorLines.map((line, lineIdx) => (
+                              <p key={lineIdx}><strong>{line.characterName}:</strong> {line.line}</p>
+                            ))}
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  </AccordionContent>
+                </AccordionItem>
+              ))}
+            </Accordion>
+          ) : (
+            <p className="text-muted-foreground">
+              {isGeneratingScript ? "Generating script and scenes..." : "No scenes available yet."}
+            </p>
+          )}
         </CardContent>
       )}
     </Card>
