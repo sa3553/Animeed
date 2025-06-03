@@ -1,3 +1,4 @@
+
 "use client";
 
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -9,6 +10,7 @@ const supportedLanguages = [
   { value: 'es', label: 'Spanish' },
   { value: 'ja', label: 'Japanese' },
   { value: 'hi', label: 'Hindi' },
+  { value: 'te', label: 'Telugu' },
 ];
 
 export function LanguageSelector() {
@@ -38,3 +40,4 @@ export function LanguageSelector() {
     </Card>
   );
 }
+
