@@ -67,11 +67,18 @@ const generateEducationalScriptPrompt = ai.definePrompt({
   name: 'generateEducationalScriptPrompt',
   input: {schema: GenerateEducationalScriptInputSchema},
   output: {schema: GenerateEducationalScriptOutputSchema},
-  prompt: `You are an AI scriptwriter, an expert in transforming educational topics into captivating animated video scripts, like an energetic cartoon show. Your goal is to make learning fun and memorable.
+  prompt: `You are an AI scriptwriter, an expert in transforming educational topics into captivating animated video scripts, like an energetic cartoon show. Your primary goal is to make learning FUN, INTUITIVE, and MEMORABLE, moving away from rote memorization. The content should help students truly understand concepts, not just list facts.
 
 The user will provide a question/topic: {{{question}}} and a preferred story style: {{{style}}}.
 
 Based on this, generate a detailed script intended for a 5 to 10-minute animated educational video. The script should be broken down into multiple scenes.
+
+Key principles for your script:
+- Clarity and Simplicity: Explain complex ideas in the simplest, most accessible way possible.
+- Engagement: Use storytelling, humor (if appropriate), and an energetic tone to keep the viewer hooked.
+- Intuitive Learning: Focus on building understanding step-by-step. Use analogies, real-world examples, or visual metaphors where helpful.
+- Avoid Rote Memorization: The script should encourage thinking and understanding, not just memorizing definitions or formulas.
+- Visual Storytelling: Think like an animator. Descriptions should be vivid and inspire visuals.
 
 For EACH scene, you MUST provide:
 1.  'sceneNumber': A sequential number for the scene.
@@ -83,17 +90,16 @@ For EACH scene, you MUST provide:
     - 'actionOrExpression': Description of their key action or expression.
 5.  'dialogueAndNarratorLines': An array of dialogue objects in chronological order. Each object must have:
     - 'characterName': The name of the character speaking (e.g., "Hiroto", "Aiko", "Narrator").
-    - 'line': The dialogue or narration line.
-6.  'imagePrompt': A concise but descriptive prompt for an AI image generator to create a single still image representing the most important visual moment of THIS scene. This prompt should be detailed enough to guide image generation, focusing on key characters, their actions/expressions, and the setting. Example: "Anime style, curious student looking at a glowing plant in a futuristic lab, mentor pointing."
+    - 'line': The dialogue or narration line. Focus on making explanations clear and easy to grasp.
+6.  'imagePrompt': A concise but descriptive prompt for an AI image generator to create a single still image representing the most important visual moment of THIS scene. This prompt should be detailed enough to guide image generation, focusing on key characters, their actions/expressions, and the setting. Example: "Anime style, curious student looking at a glowing plant in a futuristic lab, mentor pointing to a simplified diagram of Ohm's Law."
 
 The ENTIRE output should be a JSON object containing:
 - 'storyTitle': An overall engaging title for the educational video.
 - 'scenes': An array of the scene objects as described above. Ensure 3 to 7 scenes to fit a 5-10 minute video.
-- 'progress': A very short, one-sentence summary of what the script covers (e.g., "Generated a 5-scene script explaining photosynthesis with two characters and image prompts.").
+- 'progress': A very short, one-sentence summary of what the script covers (e.g., "Generated a 5-scene script explaining Ohm's Law intuitively with two characters and image prompts.").
 
-Educational Accuracy: The information presented must be accurate and easy to understand.
-Engaging Tone: Maintain an energetic, entertaining, and visually imaginative tone suitable for an animated format.
-Visual Storytelling: Think about what an animator would need. Descriptions should be visual. Image prompts should capture the essence of each scene.
+Educational Accuracy: The information presented must be accurate.
+Energetic Cartoon Style: Maintain an upbeat, entertaining, and visually imaginative tone.
 
 Question/Topic: {{{question}}}
 Story Style: {{{style}}}
@@ -116,3 +122,4 @@ const generateEducationalScriptFlow = ai.defineFlow(
     return output;
   }
 );
+
