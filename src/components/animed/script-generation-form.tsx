@@ -33,6 +33,8 @@ interface SceneWithImage extends Scene {
   imageError?: boolean;
 }
 
+const SAMPLE_VIDEO_URL = "http://commondatastorage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4";
+
 export function ScriptGenerationForm() {
   const [isGeneratingScript, setIsGeneratingScript] = useState(false);
   const [isGeneratingImages, setIsGeneratingImages] = useState(false);
@@ -42,7 +44,7 @@ export function ScriptGenerationForm() {
   const [scriptOutput, setScriptOutput] = useState<GenerateEducationalScriptOutput | null>(null);
   const [storyboardScenes, setStoryboardScenes] = useState<SceneWithImage[]>([]);
   const [audioUrl, setAudioUrl] = useState<string | null>(null);
-  const [videoPlaceholderContent, setVideoPlaceholderContent] = useState<string | null>(null);
+  const [videoStreamUrl, setVideoStreamUrl] = useState<string | null>(null); // Changed from videoPlaceholderContent
   const [imagesGeneratedCount, setImagesGeneratedCount] = useState(0);
 
   const { toast } = useToast();
@@ -130,15 +132,15 @@ export function ScriptGenerationForm() {
     setIsGeneratingImages(false);
   };
 
-  const handleGenerateVideoPlaceholder = async (scriptText: string) => {
+  const handleGenerateVideo = async () => { // Renamed from handleGenerateVideoPlaceholder
     setIsGeneratingVideo(true);
-    setVideoPlaceholderContent(null);
+    setVideoStreamUrl(null);
     // Simulate API call for video generation
     await new Promise(resolve => setTimeout(resolve, 2000)); 
-    setVideoPlaceholderContent("Video generation service would be called with the script. A link to the video or an embedded player would appear here. (This is a placeholder)");
+    setVideoStreamUrl(SAMPLE_VIDEO_URL); // Set to the sample video URL
     toast({
-      title: "Video Generation (Placeholder)",
-      description: "Video processing simulated.",
+      title: "Video Ready (Placeholder)",
+      description: "Sample video stream is now available.",
     });
     setIsGeneratingVideo(false);
   };
@@ -152,7 +154,7 @@ export function ScriptGenerationForm() {
     setScriptOutput(null);
     setStoryboardScenes([]);
     setAudioUrl(null);
-    setVideoPlaceholderContent(null);
+    setVideoStreamUrl(null);
     setImagesGeneratedCount(0);
 
     try {
@@ -169,8 +171,7 @@ export function ScriptGenerationForm() {
       if (result.scenes && result.scenes.length > 0) {
         await handleGenerateSceneImages(result.scenes);
         await handleGenerateVoice(result.scenes);
-        const fullScriptText = constructFullTextFromScenes(result.scenes);
-        await handleGenerateVideoPlaceholder(fullScriptText);
+        await handleGenerateVideo(); // Call the updated video handler
       } else {
         toast({
           title: "No Scenes Generated",
@@ -200,7 +201,7 @@ export function ScriptGenerationForm() {
           <PencilLine className="h-8 w-8 text-primary" />
           <CardTitle className="text-3xl">Create Your Storyboard</CardTitle>
         </div>
-        <CardDescription>Enter a topic and style to generate an educational script, scene images, voice-over, and a video placeholder.</CardDescription>
+        <CardDescription>Enter a topic and style to generate an educational script, scene images, voice-over, and a video.</CardDescription>
       </CardHeader>
       <Form {...form}>
         <form onSubmit={form.handleSubmit(onSubmit)}>
@@ -252,7 +253,7 @@ export function ScriptGenerationForm() {
               ) : isGeneratingAudio ? (
                 <> <Loader2 className="mr-2 h-5 w-5 animate-spin" /> Generating Voice... </>
               ) : isGeneratingVideo ? (
-                <> <Loader2 className="mr-2 h-5 w-5 animate-spin" /> Generating Video Placeholder... </>
+                <> <Loader2 className="mr-2 h-5 w-5 animate-spin" /> Preparing Video... </>
               ) : (
                 'Generate Storyboard, Voice & Video'
               )}
@@ -304,7 +305,7 @@ export function ScriptGenerationForm() {
                               className="rounded-md border shadow-md aspect-video object-cover"
                               data-ai-hint={scene.title.toLowerCase().split(' ').slice(0,2).join(' ') || "animation scene"}
                             />
-                          ) : isGeneratingImages && imagesGeneratedCount <= index ? ( // Check if currently generating this or earlier images
+                          ) : isGeneratingImages && imagesGeneratedCount <= index ? ( 
                              <div className="w-full aspect-video bg-muted rounded-md flex items-center justify-center">
                                <Loader2 className="h-8 w-8 animate-spin text-primary" />
                              </div>
@@ -347,23 +348,29 @@ export function ScriptGenerationForm() {
             </div>
           )}
 
-          {videoPlaceholderContent && (
+          {videoStreamUrl && (
             <div>
               <div className="flex items-center gap-3 mb-2">
                 <Video className="h-7 w-7 text-primary" />
-                <h4 className="text-xl font-semibold font-headline">Video Output (Placeholder)</h4>
+                <h4 className="text-xl font-semibold font-headline">Video Output (Sample Stream)</h4>
               </div>
-              <div className="p-4 border rounded-md bg-muted text-muted-foreground text-center">
-                <p>{videoPlaceholderContent}</p>
-                 {/* You could put a placeholder image/icon here if desired */}
-                <Image src="https://placehold.co/600x338.png?text=Video+Placeholder" alt="Video Placeholder" width={600} height={338} className="mt-4 rounded-md mx-auto" data-ai-hint="video play"/>
+              <div className="p-4 border rounded-md bg-card shadow-md">
+                <video
+                  src={videoStreamUrl}
+                  controls
+                  width="100%"
+                  className="rounded-md aspect-video"
+                  preload="metadata"
+                >
+                  Your browser does not support the video tag.
+                </video>
               </div>
             </div>
           )}
           
-          {(!storyboardScenes.length && !audioUrl && !videoPlaceholderContent && !isGeneratingScript && !isGeneratingImages && !isGeneratingAudio && !isGeneratingVideo) && (
+          {(!storyboardScenes.length && !audioUrl && !videoStreamUrl && !isGeneratingScript && !isGeneratingImages && !isGeneratingAudio && !isGeneratingVideo) && (
              <p className="text-muted-foreground text-center py-4">
-              Your generated storyboard, voice, and video placeholder will appear here.
+              Your generated storyboard, voice, and video will appear here.
             </p>
           )}
 
