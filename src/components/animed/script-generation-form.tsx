@@ -1,7 +1,7 @@
 
 "use client";
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import Image from 'next/image';
 import { useForm, type SubmitHandler } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -15,7 +15,7 @@ import { useToast } from '@/hooks/use-toast';
 import { generateEducationalScript, type GenerateEducationalScriptOutput, type Scene } from '@/ai/flows/generate-educational-script';
 import { generateVoiceOver } from '@/ai/flows/generate-voice-over-flow';
 import { generateSceneImage } from '@/ai/flows/generate-scene-image-flow';
-import { Loader2, PencilLine, Volume2, Image as ImageIcon, Video, CheckCircle } from 'lucide-react';
+import { Loader2, PencilLine, Volume2, Image as ImageIcon, Video, CheckCircle, Film } from 'lucide-react';
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from '@/components/ui/accordion';
 
 const storyStyles = ["Pushpa", "Baahubali", "Sci-fi", "Anime", "Mythological"] as const;
@@ -37,19 +37,19 @@ interface ScriptGenerationFormProps {
   selectedLanguage: string;
 }
 
-const SAMPLE_VIDEO_URL = "http://commondatastorage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4";
+const SLIDESHOW_INTERVAL = 3000; // 3 seconds per slide
 
 export function ScriptGenerationForm({ selectedLanguage }: ScriptGenerationFormProps) {
   const [isGeneratingScript, setIsGeneratingScript] = useState(false);
   const [isGeneratingImages, setIsGeneratingImages] = useState(false);
   const [isGeneratingAudio, setIsGeneratingAudio] = useState(false);
-  const [isGeneratingVideo, setIsGeneratingVideo] = useState(false);
+  const [isPreparingSlideshow, setIsPreparingSlideshow] = useState(false);
   
   const [scriptOutput, setScriptOutput] = useState<GenerateEducationalScriptOutput | null>(null);
   const [storyboardScenes, setStoryboardScenes] = useState<SceneWithImage[]>([]);
   const [audioUrl, setAudioUrl] = useState<string | null>(null);
-  const [videoStreamUrl, setVideoStreamUrl] = useState<string | null>(null); 
   const [imagesGeneratedCount, setImagesGeneratedCount] = useState(0);
+  const [currentSlideImageIndex, setCurrentSlideImageIndex] = useState<number | null>(null);
 
   const { toast } = useToast();
 
@@ -139,28 +139,42 @@ export function ScriptGenerationForm({ selectedLanguage }: ScriptGenerationFormP
     setIsGeneratingImages(false);
   };
 
-  const handleGenerateVideo = async () => { 
-    setIsGeneratingVideo(true);
-    setVideoStreamUrl(null);
-    await new Promise(resolve => setTimeout(resolve, 2000)); 
-    setVideoStreamUrl(SAMPLE_VIDEO_URL); 
-    toast({
-      title: "Video Ready (Sample Stream)",
-      description: "A sample video stream is now available. Full video generation from script requires specialized services not yet integrated.",
-    });
-    setIsGeneratingVideo(false);
-  };
+  const startSlideshow = useCallback(() => {
+    if (storyboardScenes.length > 0 && storyboardScenes.every(s => s.imageGenerated || s.imageError)) {
+      setIsPreparingSlideshow(true);
+      setCurrentSlideImageIndex(0);
+      toast({
+        title: "Visual Story Started",
+        description: "Displaying generated scene images as a slideshow.",
+      });
+      // The useEffect hook below will handle the slideshow progression
+      setIsPreparingSlideshow(false);
+    }
+  }, [storyboardScenes, toast]);
+
+  useEffect(() => {
+    let slideshowTimer: NodeJS.Timeout;
+    if (currentSlideImageIndex !== null && storyboardScenes.length > 0) {
+      slideshowTimer = setTimeout(() => {
+        setCurrentSlideImageIndex((prevIndex) => {
+          if (prevIndex === null) return 0;
+          return (prevIndex + 1) % storyboardScenes.length;
+        });
+      }, SLIDESHOW_INTERVAL);
+    }
+    return () => clearTimeout(slideshowTimer);
+  }, [currentSlideImageIndex, storyboardScenes.length]);
 
 
   const onSubmit: SubmitHandler<FormValues> = async (data) => {
     setIsGeneratingScript(true);
     setIsGeneratingImages(false);
     setIsGeneratingAudio(false);
-    setIsGeneratingVideo(false);
+    setIsPreparingSlideshow(false);
     setScriptOutput(null);
     setStoryboardScenes([]);
     setAudioUrl(null);
-    setVideoStreamUrl(null);
+    setCurrentSlideImageIndex(null);
     setImagesGeneratedCount(0);
 
     try {
@@ -175,9 +189,10 @@ export function ScriptGenerationForm({ selectedLanguage }: ScriptGenerationFormP
       });
 
       if (result.scenes && result.scenes.length > 0) {
+        setStoryboardScenes(result.scenes.map(s => ({...s, imageGenerated: false, imageError: false }))); // Initialize for image generation
         await handleGenerateSceneImages(result.scenes);
         await handleGenerateVoice(result.scenes);
-        await handleGenerateVideo(); 
+        startSlideshow(); 
       } else {
         toast({
           title: "No Scenes Generated",
@@ -197,8 +212,10 @@ export function ScriptGenerationForm({ selectedLanguage }: ScriptGenerationFormP
     }
   };
 
-  const isSubmitting = isGeneratingScript || isGeneratingImages || isGeneratingAudio || isGeneratingVideo;
+  const isSubmitting = isGeneratingScript || isGeneratingImages || isGeneratingAudio || isPreparingSlideshow;
   const totalScenes = scriptOutput?.scenes?.length || 0;
+  const currentSlideData = currentSlideImageIndex !== null ? storyboardScenes[currentSlideImageIndex] : null;
+
 
   return (
     <Card className="shadow-lg">
@@ -207,7 +224,7 @@ export function ScriptGenerationForm({ selectedLanguage }: ScriptGenerationFormP
           <PencilLine className="h-8 w-8 text-primary" />
           <CardTitle className="text-3xl">Create Your Storyboard</CardTitle>
         </div>
-        <CardDescription>Enter a topic and style to generate an educational script, scene images, voice-over, and a video.</CardDescription>
+        <CardDescription>Enter a topic and style to generate an educational script, scene images, voice-over, and a visual story.</CardDescription>
       </CardHeader>
       <Form {...form}>
         <form onSubmit={form.handleSubmit(onSubmit)}>
@@ -258,10 +275,10 @@ export function ScriptGenerationForm({ selectedLanguage }: ScriptGenerationFormP
                 <> <Loader2 className="mr-2 h-5 w-5 animate-spin" /> Generating Images ({imagesGeneratedCount}/{totalScenes})... </>
               ) : isGeneratingAudio ? (
                 <> <Loader2 className="mr-2 h-5 w-5 animate-spin" /> Generating Voice... </>
-              ) : isGeneratingVideo ? (
-                <> <Loader2 className="mr-2 h-5 w-5 animate-spin" /> Preparing Video... </>
+              ) : isPreparingSlideshow ? (
+                <> <Loader2 className="mr-2 h-5 w-5 animate-spin" /> Preparing Visual Story... </>
               ) : (
-                'Generate Storyboard, Voice & Video'
+                'Generate Storyboard, Voice & Visual Story'
               )}
             </Button>
           </CardFooter>
@@ -354,29 +371,31 @@ export function ScriptGenerationForm({ selectedLanguage }: ScriptGenerationFormP
             </div>
           )}
 
-          {videoStreamUrl && (
+          {currentSlideData && currentSlideData.imageDataUri && (
             <div>
               <div className="flex items-center gap-3 mb-2">
-                <Video className="h-7 w-7 text-primary" />
-                <h4 className="text-xl font-semibold font-headline">Video Output (Sample Stream)</h4>
+                <Film className="h-7 w-7 text-primary" />
+                <h4 className="text-xl font-semibold font-headline">Visual Story (Scene {currentSlideData.sceneNumber})</h4>
               </div>
               <div className="p-4 border rounded-md bg-card shadow-md">
-                <video
-                  src={videoStreamUrl}
-                  controls
-                  width="100%"
-                  className="rounded-md aspect-video"
-                  preload="metadata"
-                >
-                  Your browser does not support the video tag.
-                </video>
+                <Image
+                  src={currentSlideData.imageDataUri}
+                  alt={`Scene ${currentSlideData.sceneNumber} - ${currentSlideData.title}`}
+                  width={800}
+                  height={450}
+                  className="rounded-md aspect-video object-contain w-full"
+                  data-ai-hint={currentSlideData.title.toLowerCase().split(' ').slice(0,2).join(' ') || "story slide"}
+                />
+                 <p className="text-center text-sm text-muted-foreground mt-2">
+                  Displaying scene {currentSlideData.sceneNumber} of {storyboardScenes.length}. Title: {currentSlideData.title}
+                </p>
               </div>
             </div>
           )}
           
-          {(!storyboardScenes.length && !audioUrl && !videoStreamUrl && !isGeneratingScript && !isGeneratingImages && !isGeneratingAudio && !isGeneratingVideo) && (
+          {(!storyboardScenes.length && !audioUrl && currentSlideImageIndex === null && !isGeneratingScript && !isGeneratingImages && !isGeneratingAudio && !isPreparingSlideshow) && (
              <p className="text-muted-foreground text-center py-4">
-              Your generated storyboard, voice, and video will appear here.
+              Your generated storyboard, voice, and visual story will appear here.
             </p>
           )}
 
@@ -385,3 +404,4 @@ export function ScriptGenerationForm({ selectedLanguage }: ScriptGenerationFormP
     </Card>
   );
 }
+
