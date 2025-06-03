@@ -145,7 +145,7 @@ export function ScriptGenerationForm({ selectedLanguage }: ScriptGenerationFormP
       setCurrentSlideImageIndex(0);
       toast({
         title: "Visual Story Started",
-        description: "Displaying generated scene images as a slideshow.",
+        description: "Displaying generated scene images.",
       });
       // Simulate a short delay for "preparing" if needed, then set to false
       setTimeout(() => setIsPreparingSlideshow(false), 500); 
@@ -163,7 +163,7 @@ export function ScriptGenerationForm({ selectedLanguage }: ScriptGenerationFormP
       }, SLIDESHOW_INTERVAL);
     }
     return () => clearTimeout(slideshowTimer);
-  }, [currentSlideImageIndex, storyboardScenes.length, isPreparingSlideshow, isGeneratingAudio, isGeneratingImages, isGeneratingScript]);
+  }, [currentSlideImageIndex, storyboardScenes, storyboardScenes.length, isPreparingSlideshow, isGeneratingAudio, isGeneratingImages, isGeneratingScript]);
 
 
   const onSubmit: SubmitHandler<FormValues> = async (data) => {
@@ -188,13 +188,13 @@ export function ScriptGenerationForm({ selectedLanguage }: ScriptGenerationFormP
         title: "Script Generated!",
         description: result.progress,
       });
-      setIsGeneratingScript(false); // Script done
+      setIsGeneratingScript(false); 
 
       if (result.scenes && result.scenes.length > 0) {
         setStoryboardScenes(result.scenes.map(s => ({...s, imageGenerated: false, imageError: false })));
-        await handleGenerateSceneImages(result.scenes); // Images start, setIsGeneratingImages is true inside
-        await handleGenerateVoice(result.scenes); // Voice starts, setIsGeneratingAudio is true inside
-        startSlideshow(); // Slideshow prep starts
+        await handleGenerateSceneImages(result.scenes); 
+        await handleGenerateVoice(result.scenes); 
+        startSlideshow(); 
       } else {
         toast({
           title: "No Scenes Generated",
@@ -215,14 +215,13 @@ export function ScriptGenerationForm({ selectedLanguage }: ScriptGenerationFormP
       setIsGeneratingAudio(false);
       setIsPreparingSlideshow(false);
     }
-    // No finally block for setIsGeneratingScript here, as it's handled before async calls
   };
   
   const isLoading = isGeneratingScript || isGeneratingImages || isGeneratingAudio || isPreparingSlideshow;
   const totalScenes = scriptOutput?.scenes?.length || 0;
   const currentSlideData = currentSlideImageIndex !== null && storyboardScenes.length > 0 ? storyboardScenes[currentSlideImageIndex] : null;
 
-  let buttonText = 'Generate Storyboard, Voice & Visual Story';
+  let buttonText = 'Generate Storyboard, Voice & Video Preview';
   if (isGeneratingScript) {
     buttonText = 'Generating Script...';
   } else if (isGeneratingImages) {
@@ -230,7 +229,7 @@ export function ScriptGenerationForm({ selectedLanguage }: ScriptGenerationFormP
   } else if (isGeneratingAudio) {
     buttonText = 'Generating Voice...';
   } else if (isPreparingSlideshow) {
-    buttonText = 'Preparing Visual Story...';
+    buttonText = 'Preparing Video Preview...';
   }
 
 
@@ -241,7 +240,7 @@ export function ScriptGenerationForm({ selectedLanguage }: ScriptGenerationFormP
           <PencilLine className="h-8 w-8 text-primary" />
           <CardTitle className="text-3xl">Create Your Storyboard</CardTitle>
         </div>
-        <CardDescription>Enter a topic and style to generate an educational script, scene images, voice-over, and a visual story in your chosen language.</CardDescription>
+        <CardDescription>Enter a topic and style to generate an educational script, scene images, voice-over, and a video preview in your chosen language.</CardDescription>
       </CardHeader>
       <Form {...form}>
         <form onSubmit={form.handleSubmit(onSubmit)}>
@@ -390,13 +389,14 @@ export function ScriptGenerationForm({ selectedLanguage }: ScriptGenerationFormP
                   Your AnimEd Video Preview (Scene {currentSlideData.sceneNumber} of {storyboardScenes.length} - Language: {selectedLanguage.toUpperCase()})
                 </h4>
               </div>
-              <div className="p-4 border rounded-md bg-card shadow-md">
+              <div className="p-4 border rounded-md bg-card shadow-md overflow-hidden"> {/* Added overflow-hidden */}
                 <Image
+                  key={currentSlideData.sceneNumber} // Ensures animation triggers on change
                   src={currentSlideData.imageDataUri}
                   alt={`Scene ${currentSlideData.sceneNumber} - ${currentSlideData.title}`}
                   width={800}
                   height={450}
-                  className="rounded-md aspect-video object-contain w-full"
+                  className="rounded-md aspect-video object-contain w-full animate-in fade-in duration-1000" // Added animation
                   data-ai-hint={currentSlideData.title.toLowerCase().split(' ').slice(0,2).join(' ') || "story slide"}
                 />
                  <p className="text-center text-sm text-muted-foreground mt-2">
@@ -408,7 +408,7 @@ export function ScriptGenerationForm({ selectedLanguage }: ScriptGenerationFormP
           
           {(!storyboardScenes.length && !audioUrl && currentSlideImageIndex === null && !isLoading) && (
              <p className="text-muted-foreground text-center py-4">
-              Your generated storyboard, voice, and visual story will appear here.
+              Your generated storyboard, voice, and video preview will appear here.
             </p>
           )}
 
