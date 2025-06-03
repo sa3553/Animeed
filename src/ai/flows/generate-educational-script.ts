@@ -21,6 +21,7 @@ const GenerateEducationalScriptInputSchema = z.object({
     .describe(
       'The story style, such as Pushpa, Baahubali, Sci-fi, Anime, or Mythological.'
     ),
+  languageCode: z.string().describe('The ISO 639-1 code for the desired language of the script text (e.g., "en", "te"). Image prompts should remain in English.'),
 });
 export type GenerateEducationalScriptInput = z.infer<
   typeof GenerateEducationalScriptInputSchema
@@ -40,16 +41,16 @@ export type CharacterAction = z.infer<typeof CharacterActionSchema>;
 
 const SceneSchema = z.object({
   sceneNumber: z.number().describe('Sequential number of the scene.'),
-  title: z.string().describe('A short, catchy title for this scene.'),
-  settingDescription: z.string().describe('Vivid description of the scene\'s setting (location, time, atmosphere).'),
-  charactersInScene: z.array(CharacterActionSchema).describe('Characters present in the scene and their key actions or expressions. If no specific characters, this can be empty.'),
-  dialogueAndNarratorLines: z.array(DialogueLineSchema).describe('Chronological list of dialogues and narrator lines for this scene.'),
-  imagePrompt: z.string().describe('A concise, descriptive prompt for an AI image generator to create a visual for this scene, summarizing the key visual elements, characters, and actions. Focus on visual details.'),
+  title: z.string().describe('A short, catchy title for this scene (in the specified languageCode).'),
+  settingDescription: z.string().describe('Vivid description of the scene\'s setting (location, time, atmosphere) (in the specified languageCode).'),
+  charactersInScene: z.array(CharacterActionSchema).describe('Characters present in the scene and their key actions or expressions (descriptions in specified languageCode). If no specific characters, this can be empty.'),
+  dialogueAndNarratorLines: z.array(DialogueLineSchema).describe('Chronological list of dialogues and narrator lines for this scene (in the specified languageCode).'),
+  imagePrompt: z.string().describe('A concise, descriptive prompt IN ENGLISH for an AI image generator to create a visual for this scene, summarizing the key visual elements, characters, and actions. Focus on visual details in English.'),
 });
 export type Scene = z.infer<typeof SceneSchema>;
 
 const GenerateEducationalScriptOutputSchema = z.object({
-  storyTitle: z.string().describe('An overall title for the educational story/video.'),
+  storyTitle: z.string().describe('An overall title for the educational story/video (in the specified languageCode).'),
   scenes: z.array(SceneSchema).describe('An array of scenes that make up the script.'),
   progress: z.string().describe('Progress summary of the script generation.'),
 });
@@ -69,7 +70,10 @@ const generateEducationalScriptPrompt = ai.definePrompt({
   output: {schema: GenerateEducationalScriptOutputSchema},
   prompt: `You are an AI scriptwriter, an expert in transforming educational topics into captivating animated video scripts, like an energetic cartoon show. Your primary goal is to make learning FUN, INTUITIVE, and MEMORABLE, moving away from rote memorization. The content should help students truly understand concepts, not just list facts.
 
-The user will provide a question/topic: {{{question}}} and a preferred story style: {{{style}}}.
+The user will provide:
+- Question/Topic: {{{question}}}
+- Preferred Story Style: {{{style}}}
+- Desired Language for Script Text: {{{languageCode}}}
 
 Based on this, generate a detailed script intended for a 5 to 10-minute animated educational video. The script should be broken down into multiple scenes.
 
@@ -80,7 +84,11 @@ Key principles for your script:
 - Avoid Rote Memorization: The script should encourage thinking and understanding, not just memorizing definitions or formulas.
 - Visual Storytelling: Think like an animator. Descriptions should be vivid and inspire visuals.
 
-For EACH scene, you MUST provide:
+Language Instructions:
+- All textual content of the script (storyTitle, scene titles, settingDescriptions, character actionOrExpression, dialogue lines) MUST be generated in the language specified by 'Desired Language for Script Text: {{{languageCode}}}'.
+- HOWEVER, the 'imagePrompt' for EACH scene MUST be generated in ENGLISH. This is critical for optimal image generation.
+
+For EACH scene, you MUST provide (with text in '{{{languageCode}}}' unless specified otherwise):
 1.  'sceneNumber': A sequential number for the scene.
 2.  'title': A short, catchy title for the scene.
 3.  'settingDescription': A vivid description of the scene's setting (location, time of day, atmosphere).
@@ -91,18 +99,15 @@ For EACH scene, you MUST provide:
 5.  'dialogueAndNarratorLines': An array of dialogue objects in chronological order. Each object must have:
     - 'characterName': The name of the character speaking (e.g., "Hiroto", "Aiko", "Narrator").
     - 'line': The dialogue or narration line. Focus on making explanations clear and easy to grasp.
-6.  'imagePrompt': A concise but descriptive prompt for an AI image generator to create a single still image representing the most important visual moment of THIS scene. This prompt should be detailed enough to guide image generation, focusing on key characters, their actions/expressions, and the setting. Example: "Anime style, curious student looking at a glowing plant in a futuristic lab, mentor pointing to a simplified diagram of Ohm's Law."
+6.  'imagePrompt': A concise but descriptive prompt IN ENGLISH for an AI image generator to create a single still image representing the most important visual moment of THIS scene. Example for an English image prompt: "Anime style, curious student looking at a glowing plant in a futuristic lab, mentor pointing to a simplified diagram of Ohm's Law."
 
 The ENTIRE output should be a JSON object containing:
-- 'storyTitle': An overall engaging title for the educational video.
+- 'storyTitle': An overall engaging title for the educational video (in '{{{languageCode}}}').
 - 'scenes': An array of the scene objects as described above. Ensure 3 to 7 scenes to fit a 5-10 minute video.
-- 'progress': A very short, one-sentence summary of what the script covers (e.g., "Generated a 5-scene script explaining Ohm's Law intuitively with two characters and image prompts.").
+- 'progress': A very short, one-sentence summary of what the script covers (e.g., "Generated a 5-scene script in [language name] explaining Ohm's Law intuitively with two characters and English image prompts.").
 
 Educational Accuracy: The information presented must be accurate.
 Energetic Cartoon Style: Maintain an upbeat, entertaining, and visually imaginative tone.
-
-Question/Topic: {{{question}}}
-Story Style: {{{style}}}
 
 Ensure your entire response is a single JSON object adhering to the output schema.
   `,

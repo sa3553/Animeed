@@ -15,7 +15,7 @@ import { useToast } from '@/hooks/use-toast';
 import { generateEducationalScript, type GenerateEducationalScriptOutput, type Scene } from '@/ai/flows/generate-educational-script';
 import { generateVoiceOver } from '@/ai/flows/generate-voice-over-flow';
 import { generateSceneImage } from '@/ai/flows/generate-scene-image-flow';
-import { Loader2, PencilLine, Volume2, Image as ImageIcon, Video, CheckCircle, Film } from 'lucide-react';
+import { Loader2, PencilLine, Volume2, Image as ImageIcon, Film, CheckCircle } from 'lucide-react';
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from '@/components/ui/accordion';
 
 const storyStyles = ["Pushpa", "Baahubali", "Sci-fi", "Anime", "Mythological"] as const;
@@ -63,7 +63,7 @@ export function ScriptGenerationForm({ selectedLanguage }: ScriptGenerationFormP
 
   const constructFullTextFromScenes = (scenes: Scene[]): string => {
     return scenes.map(scene => {
-      const sceneTexts: string[] = [scene.settingDescription];
+      const sceneTexts: string[] = [scene.settingDescription]; // Add title if desired for TTS
       scene.dialogueAndNarratorLines.forEach(line => {
         sceneTexts.push(`${line.characterName}: ${line.line}`);
       });
@@ -147,7 +147,6 @@ export function ScriptGenerationForm({ selectedLanguage }: ScriptGenerationFormP
         title: "Visual Story Started",
         description: "Displaying generated scene images as a slideshow.",
       });
-      // The useEffect hook below will handle the slideshow progression
       setIsPreparingSlideshow(false);
     }
   }, [storyboardScenes, toast]);
@@ -181,6 +180,7 @@ export function ScriptGenerationForm({ selectedLanguage }: ScriptGenerationFormP
       const result = await generateEducationalScript({
         question: data.question,
         style: data.style,
+        languageCode: selectedLanguage,
       });
       setScriptOutput(result);
       toast({
@@ -189,7 +189,7 @@ export function ScriptGenerationForm({ selectedLanguage }: ScriptGenerationFormP
       });
 
       if (result.scenes && result.scenes.length > 0) {
-        setStoryboardScenes(result.scenes.map(s => ({...s, imageGenerated: false, imageError: false }))); // Initialize for image generation
+        setStoryboardScenes(result.scenes.map(s => ({...s, imageGenerated: false, imageError: false })));
         await handleGenerateSceneImages(result.scenes);
         await handleGenerateVoice(result.scenes);
         startSlideshow(); 
@@ -224,7 +224,7 @@ export function ScriptGenerationForm({ selectedLanguage }: ScriptGenerationFormP
           <PencilLine className="h-8 w-8 text-primary" />
           <CardTitle className="text-3xl">Create Your Storyboard</CardTitle>
         </div>
-        <CardDescription>Enter a topic and style to generate an educational script, scene images, voice-over, and a visual story.</CardDescription>
+        <CardDescription>Enter a topic and style to generate an educational script, scene images, voice-over, and a visual story in your chosen language.</CardDescription>
       </CardHeader>
       <Form {...form}>
         <form onSubmit={form.handleSubmit(onSubmit)}>
@@ -296,7 +296,7 @@ export function ScriptGenerationForm({ selectedLanguage }: ScriptGenerationFormP
             <div className="border-b pb-6 mb-6">
               <div className="flex items-center gap-3 mb-2">
                 <Volume2 className="h-7 w-7 text-primary" />
-                <h4 className="text-xl font-semibold font-headline">Full Story Voice Output</h4>
+                <h4 className="text-xl font-semibold font-headline">Full Story Voice Output (Language: {selectedLanguage.toUpperCase()})</h4>
               </div>
               <audio controls src={audioUrl} className="w-full">
                 Your browser does not support the audio element.
@@ -306,7 +306,10 @@ export function ScriptGenerationForm({ selectedLanguage }: ScriptGenerationFormP
           
           {storyboardScenes.length > 0 && (
             <div className="border-b pb-6 mb-6">
-              <h4 className="text-xl font-semibold font-headline mb-2">Storyboard Scenes</h4>
+              <div className="flex items-center gap-3 mb-2">
+                 <ImageIcon className="h-7 w-7 text-primary" />
+                <h4 className="text-xl font-semibold font-headline">Storyboard Scenes (Language: {selectedLanguage.toUpperCase()})</h4>
+              </div>
               <Accordion type="single" collapsible className="w-full">
                 {storyboardScenes.map((scene, index) => (
                   <AccordionItem value={`scene-${scene.sceneNumber}`} key={scene.sceneNumber}>
@@ -337,7 +340,7 @@ export function ScriptGenerationForm({ selectedLanguage }: ScriptGenerationFormP
                                <ImageIcon className="h-12 w-12 text-muted-foreground" />
                             </div>
                           )}
-                          <p className="text-xs text-muted-foreground mt-1 italic">Image Prompt: {scene.imagePrompt}</p>
+                          <p className="text-xs text-muted-foreground mt-1 italic">Image Prompt (English): {scene.imagePrompt}</p>
                         </div>
                         <div className="space-y-3">
                           <div>
@@ -375,7 +378,7 @@ export function ScriptGenerationForm({ selectedLanguage }: ScriptGenerationFormP
             <div>
               <div className="flex items-center gap-3 mb-2">
                 <Film className="h-7 w-7 text-primary" />
-                <h4 className="text-xl font-semibold font-headline">Visual Story (Scene {currentSlideData.sceneNumber})</h4>
+                <h4 className="text-xl font-semibold font-headline">Visual Story (Scene {currentSlideData.sceneNumber}, Language: {selectedLanguage.toUpperCase()})</h4>
               </div>
               <div className="p-4 border rounded-md bg-card shadow-md">
                 <Image
