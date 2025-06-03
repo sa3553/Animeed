@@ -13,7 +13,12 @@ const supportedLanguages = [
   { value: 'te', label: 'Telugu' },
 ];
 
-export function LanguageSelector() {
+interface LanguageSelectorProps {
+  selectedLanguage: string;
+  onLanguageChange: (value: string) => void;
+}
+
+export function LanguageSelector({ selectedLanguage, onLanguageChange }: LanguageSelectorProps) {
   return (
     <Card className="shadow-lg">
       <CardHeader>
@@ -21,10 +26,10 @@ export function LanguageSelector() {
           <Languages className="h-8 w-8 text-primary" />
           <CardTitle className="text-3xl">Language</CardTitle>
         </div>
-        <CardDescription>Select video transcript language.</CardDescription>
+        <CardDescription>Select video transcript language for voice-over.</CardDescription>
       </CardHeader>
       <CardContent>
-        <Select defaultValue="en">
+        <Select value={selectedLanguage} onValueChange={onLanguageChange}>
           <SelectTrigger className="w-full text-base">
             <SelectValue placeholder="Select language" />
           </SelectTrigger>
@@ -40,4 +45,3 @@ export function LanguageSelector() {
     </Card>
   );
 }
-

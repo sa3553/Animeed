@@ -13,6 +13,7 @@ import {z} from 'genkit';
 
 const GenerateVoiceOverInputSchema = z.object({
   scriptText: z.string().describe('The script text to be converted to speech.'),
+  languageCode: z.string().describe('The ISO 639-1 code for the desired language of the voice-over (e.g., "en", "te").'),
   voiceId: z.string().optional().describe('An optional ID for a specific voice to use (placeholder for now).'),
 });
 export type GenerateVoiceOverInput = z.infer<typeof GenerateVoiceOverInputSchema>;
@@ -41,15 +42,15 @@ const generateVoiceOverFlow = ai.defineFlow(
   async (input) => {
     // Simulate TTS generation
     // In a real scenario, this would call a TTS service (e.g., ElevenLabs, Google TTS)
-    // with input.scriptText and input.voiceId.
+    // with input.scriptText, input.languageCode, and input.voiceId.
 
-    // For now, we return a placeholder silent audio and a success message.
-    // This allows the UI to test the audio player functionality.
+    // For now, we return a placeholder silent audio and a success message
+    // that acknowledges the requested language.
     await new Promise(resolve => setTimeout(resolve, 1500)); // Simulate delay
 
     return {
       audioDataUri: placeholderSilentAudioDataUri,
-      progress: 'Voice-over generated successfully (placeholder audio).',
+      progress: `Voice-over for language '${input.languageCode}' generated successfully (placeholder audio).`,
     };
   }
 );

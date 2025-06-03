@@ -33,9 +33,13 @@ interface SceneWithImage extends Scene {
   imageError?: boolean;
 }
 
+interface ScriptGenerationFormProps {
+  selectedLanguage: string;
+}
+
 const SAMPLE_VIDEO_URL = "http://commondatastorage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4";
 
-export function ScriptGenerationForm() {
+export function ScriptGenerationForm({ selectedLanguage }: ScriptGenerationFormProps) {
   const [isGeneratingScript, setIsGeneratingScript] = useState(false);
   const [isGeneratingImages, setIsGeneratingImages] = useState(false);
   const [isGeneratingAudio, setIsGeneratingAudio] = useState(false);
@@ -44,7 +48,7 @@ export function ScriptGenerationForm() {
   const [scriptOutput, setScriptOutput] = useState<GenerateEducationalScriptOutput | null>(null);
   const [storyboardScenes, setStoryboardScenes] = useState<SceneWithImage[]>([]);
   const [audioUrl, setAudioUrl] = useState<string | null>(null);
-  const [videoStreamUrl, setVideoStreamUrl] = useState<string | null>(null); // Changed from videoPlaceholderContent
+  const [videoStreamUrl, setVideoStreamUrl] = useState<string | null>(null); 
   const [imagesGeneratedCount, setImagesGeneratedCount] = useState(0);
 
   const { toast } = useToast();
@@ -77,7 +81,10 @@ export function ScriptGenerationForm() {
     const fullScriptText = constructFullTextFromScenes(scenes);
 
     try {
-      const voiceResult = await generateVoiceOver({ scriptText: fullScriptText });
+      const voiceResult = await generateVoiceOver({ 
+        scriptText: fullScriptText,
+        languageCode: selectedLanguage 
+      });
       setAudioUrl(voiceResult.audioDataUri);
       toast({
         title: "Voice Generated!",
@@ -132,15 +139,14 @@ export function ScriptGenerationForm() {
     setIsGeneratingImages(false);
   };
 
-  const handleGenerateVideo = async () => { // Renamed from handleGenerateVideoPlaceholder
+  const handleGenerateVideo = async () => { 
     setIsGeneratingVideo(true);
     setVideoStreamUrl(null);
-    // Simulate API call for video generation
     await new Promise(resolve => setTimeout(resolve, 2000)); 
-    setVideoStreamUrl(SAMPLE_VIDEO_URL); // Set to the sample video URL
+    setVideoStreamUrl(SAMPLE_VIDEO_URL); 
     toast({
-      title: "Video Ready (Placeholder)",
-      description: "Sample video stream is now available.",
+      title: "Video Ready (Sample Stream)",
+      description: "A sample video stream is now available. Full video generation from script requires specialized services not yet integrated.",
     });
     setIsGeneratingVideo(false);
   };
@@ -171,7 +177,7 @@ export function ScriptGenerationForm() {
       if (result.scenes && result.scenes.length > 0) {
         await handleGenerateSceneImages(result.scenes);
         await handleGenerateVoice(result.scenes);
-        await handleGenerateVideo(); // Call the updated video handler
+        await handleGenerateVideo(); 
       } else {
         toast({
           title: "No Scenes Generated",
@@ -379,4 +385,3 @@ export function ScriptGenerationForm() {
     </Card>
   );
 }
-
