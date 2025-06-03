@@ -1,12 +1,22 @@
+
+"use client";
+
 import { Header } from '@/components/layout/header';
 import { ScriptGenerationForm } from '@/components/animed/script-generation-form';
 import { CharacterGallery } from '@/components/animed/character-gallery';
 import { LanguageSelector } from '@/components/animed/language-selector';
 import { QuizSection } from '@/components/animed/quiz-section';
+import React, { useState, useEffect } from 'react';
 
 export default function HomePage() {
+  const [currentYear, setCurrentYear] = useState<number | null>(null);
+
+  useEffect(() => {
+    setCurrentYear(new Date().getFullYear());
+  }, []);
+
   return (
-    <div className="min-h-screen bg-background text-foreground flex flex-col">
+    <div className="min-h-screen bg-background text-foreground flex flex-col" suppressHydrationWarning={true}>
       <Header />
       <main className="flex-grow container mx-auto px-4 py-8 lg:py-12">
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-8 lg:gap-12">
@@ -23,7 +33,11 @@ export default function HomePage() {
         </div>
       </main>
       <footer className="py-6 text-center text-muted-foreground">
-        <p>&copy; {new Date().getFullYear()} AnimEd. All rights reserved.</p>
+        {currentYear !== null ? (
+          <p>&copy; {currentYear} AnimEd. All rights reserved.</p>
+        ) : (
+          <p>&copy; AnimEd. All rights reserved.</p>
+        )}
       </footer>
     </div>
   );
