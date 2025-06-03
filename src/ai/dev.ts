@@ -1,4 +1,6 @@
+
 import { config } from 'dotenv';
 config();
 
 import '@/ai/flows/generate-educational-script.ts';
+import '@/ai/flows/generate-voice-over-flow.ts';
