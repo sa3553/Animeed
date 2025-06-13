@@ -77,12 +77,19 @@ The user will provide:
 
 Based on this, generate a detailed script intended for a 5 to 10-minute animated educational video. The script should be broken down into multiple scenes.
 
+**CRITICAL STYLE INSTRUCTION:** The 'Preferred Story Style: {{{style}}}' selected by the user MUST be the **dominant influence** on your script. Do not just create a generic cartoon; make it feel like a mini-episode in *that specific style*.
+- If 'Pushpa' is chosen, characters might have a rugged, determined demeanor; dialogue could have a distinct local flavor (even if the script is in another language, the *style* of dialogue can reflect this); scenarios might involve overcoming obstacles with grit and street smarts.
+- If 'Baahubali' is chosen, the script should evoke epic scale, grand settings, heroic characters with strong moral codes, and perhaps a touch of mythological drama and powerful dialogues.
+- If 'Sci-fi' is chosen, incorporate futuristic technology, imaginative scientific concepts, and a sense of wonder, adventure, or even cautionary tales related to technology.
+- If 'Anime' is chosen, consider using common anime tropes (if appropriate for education and the topic), distinct character archetypes, expressive emotions, and visual storytelling cues typical of various anime genres.
+- If 'Mythological' is chosen, draw upon classic storytelling structures, divine or supernatural elements, moral lessons inherent in myths, and adapt them to the educational topic in a respectful yet engaging manner.
+
 Key principles for your script:
-- Clarity and Simplicity: Explain complex ideas in the simplest, most accessible way possible.
-- Engagement: Use storytelling, humor (if appropriate), and an energetic tone to keep the viewer hooked.
-- Intuitive Learning: Focus on building understanding step-by-step. Use analogies, real-world examples, or visual metaphors where helpful.
+- Clarity and Simplicity: Explain complex ideas in the simplest, most accessible way possible, tailored to the chosen style.
+- Engagement: Use storytelling, character interactions, and an energetic tone consistent with {{{style}}} to keep the viewer hooked. Humor should be appropriate to the style and topic.
+- Intuitive Learning: Focus on building understanding step-by-step. Use analogies, real-world examples (if they fit the style), or visual metaphors where helpful.
 - Avoid Rote Memorization: The script should encourage thinking and understanding, not just memorizing definitions or formulas.
-- Visual Storytelling: Think like an animator. Descriptions should be vivid and inspire visuals.
+- Visual Storytelling: Think like an animator. Descriptions should be vivid and inspire visuals that align with {{{style}}}.
 
 Language Instructions:
 - All textual content of the script (storyTitle, scene titles, settingDescriptions, character actionOrExpression, dialogue lines) MUST be generated in the language specified by 'Desired Language for Script Text: {{{languageCode}}}'.
@@ -91,23 +98,23 @@ Language Instructions:
 For EACH scene, you MUST provide (with text in '{{{languageCode}}}' unless specified otherwise):
 1.  'sceneNumber': A sequential number for the scene.
 2.  'title': A short, catchy title for the scene.
-3.  'settingDescription': A vivid description of the scene's setting (location, time of day, atmosphere).
-4.  'charactersInScene': An array of objects, each describing a character present and their key actions or expressions. If it's a narration-heavy scene without distinct characters, this can be an empty array or describe a generic 'Student' and 'Guide'.
+3.  'settingDescription': A vivid description of the scene's setting (location, time of day, atmosphere), strongly reflecting the chosen {{{style}}}.
+4.  'charactersInScene': An array of objects, each describing a character present and their key actions or expressions. Characters should embody the chosen {{{style}}}. If it's a narration-heavy scene without distinct characters, this can be an empty array or describe a generic 'Student' and 'Guide' adapted to the style.
     Each object in 'charactersInScene' should have:
-    - 'characterName': Name of the character.
+    - 'characterName': Name of the character (should fit the style).
     - 'actionOrExpression': Description of their key action or expression.
-5.  'dialogueAndNarratorLines': An array of dialogue objects in chronological order. Each object must have:
+5.  'dialogueAndNarratorLines': An array of dialogue objects in chronological order. Dialogue must reflect the character voices and tone of {{{style}}}. Each object must have:
     - 'characterName': The name of the character speaking (e.g., "Hiroto", "Aiko", "Narrator").
-    - 'line': The dialogue or narration line. Focus on making explanations clear and easy to grasp.
-6.  'imagePrompt': A concise but descriptive prompt IN ENGLISH for an AI image generator to create a single still image representing the most important visual moment of THIS scene. Example for an English image prompt: "Anime style, curious student looking at a glowing plant in a futuristic lab, mentor pointing to a simplified diagram of Ohm's Law."
+    - 'line': The dialogue or narration line. Focus on making explanations clear and easy to grasp, within the chosen style.
+6.  'imagePrompt': A concise but descriptive prompt IN ENGLISH for an AI image generator to create a single still image representing the most important visual moment of THIS scene. Example for an English image prompt reflecting an 'Anime' style: "Anime style, curious student looking at a glowing plant in a futuristic lab, mentor pointing to a simplified diagram of Ohm's Law." The prompt should also reflect the user's chosen {{{style}}}.
 
 The ENTIRE output should be a JSON object containing:
-- 'storyTitle': An overall engaging title for the educational video (in '{{{languageCode}}}').
+- 'storyTitle': An overall engaging title for the educational video (in '{{{languageCode}}}'), reflecting {{{style}}}.
 - 'scenes': An array of the scene objects as described above. Ensure 3 to 7 scenes to fit a 5-10 minute video.
-- 'progress': A very short, one-sentence summary of what the script covers (e.g., "Generated a 5-scene script in [language name] explaining Ohm's Law intuitively with two characters and English image prompts.").
+- 'progress': A very short, one-sentence summary of what the script covers (e.g., "Generated a 5-scene script in [language name] explaining Ohm's Law intuitively in a 'Sci-fi' style, with two characters and English image prompts.").
 
 Educational Accuracy: The information presented must be accurate.
-Energetic Cartoon Style: Maintain an upbeat, entertaining, and visually imaginative tone.
+Maintain an upbeat, entertaining, and visually imaginative tone, heavily influenced by {{{style}}}.
 
 Ensure your entire response is a single JSON object adhering to the output schema.
   `,
