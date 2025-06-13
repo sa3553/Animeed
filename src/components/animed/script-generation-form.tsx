@@ -17,7 +17,7 @@ import { useToast } from '@/hooks/use-toast';
 import { generateEducationalScript, type GenerateEducationalScriptOutput, type Scene } from '@/ai/flows/generate-educational-script';
 import { generateVoiceOver } from '@/ai/flows/generate-voice-over-flow';
 import { generateSceneImage } from '@/ai/flows/generate-scene-image-flow';
-import { Loader2, PencilLine, Volume2, Image as ImageIcon, Film, CheckCircle, HelpCircle, FileText, MessageSquare } from 'lucide-react';
+import { Loader2, PencilLine, Volume2, Image as ImageIcon, Film, CheckCircle, HelpCircle, FileText, MessageSquare, Video } from 'lucide-react';
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from '@/components/ui/accordion';
 
 const storyStyles = ["Pushpa", "Baahubali", "Sci-fi", "Anime", "Mythological"] as const;
@@ -84,10 +84,12 @@ export function ScriptGenerationForm({ selectedLanguage }: ScriptGenerationFormP
   const [isGeneratingImages, setIsGeneratingImages] = useState(false);
   const [isGeneratingAudio, setIsGeneratingAudio] = useState(false);
   const [isPreparingSlideshow, setIsPreparingSlideshow] = useState(false);
+  const [isGeneratingMp4, setIsGeneratingMp4] = useState(false);
   
   const [scriptOutput, setScriptOutput] = useState<GenerateEducationalScriptOutput | null>(null);
   const [storyboardScenes, setStoryboardScenes] = useState<SceneWithImage[]>([]);
   const [audioUrl, setAudioUrl] = useState<string | null>(null);
+  const [mp4VideoUrl, setMp4VideoUrl] = useState<string | null>(null);
   const [imagesGeneratedCount, setImagesGeneratedCount] = useState(0);
   const [currentSlideImageIndex, setCurrentSlideImageIndex] = useState<number | null>(null);
 
@@ -198,7 +200,7 @@ export function ScriptGenerationForm({ selectedLanguage }: ScriptGenerationFormP
 
   useEffect(() => {
     let slideshowTimer: NodeJS.Timeout;
-    if (currentSlideImageIndex !== null && storyboardScenes.length > 0 && !isPreparingSlideshow && !isGeneratingAudio && !isGeneratingImages && !isGeneratingScript) {
+    if (currentSlideImageIndex !== null && storyboardScenes.length > 0 && !isPreparingSlideshow && !isGeneratingAudio && !isGeneratingImages && !isGeneratingScript && !isGeneratingMp4) {
       slideshowTimer = setTimeout(() => {
         setCurrentSlideImageIndex((prevIndex) => {
           if (prevIndex === null) return 0;
@@ -207,7 +209,7 @@ export function ScriptGenerationForm({ selectedLanguage }: ScriptGenerationFormP
       }, SLIDESHOW_INTERVAL);
     }
     return () => clearTimeout(slideshowTimer);
-  }, [currentSlideImageIndex, storyboardScenes, storyboardScenes.length, isPreparingSlideshow, isGeneratingAudio, isGeneratingImages, isGeneratingScript]);
+  }, [currentSlideImageIndex, storyboardScenes, storyboardScenes.length, isPreparingSlideshow, isGeneratingAudio, isGeneratingImages, isGeneratingScript, isGeneratingMp4]);
 
 
   const onSubmit: SubmitHandler<FormValues> = async (data) => {
@@ -215,9 +217,11 @@ export function ScriptGenerationForm({ selectedLanguage }: ScriptGenerationFormP
     setIsGeneratingImages(false);
     setIsGeneratingAudio(false);
     setIsPreparingSlideshow(false);
+    setIsGeneratingMp4(false);
     setScriptOutput(null);
     setStoryboardScenes([]);
     setAudioUrl(null);
+    setMp4VideoUrl(null);
     setCurrentSlideImageIndex(null);
     setImagesGeneratedCount(0);
 
@@ -262,10 +266,66 @@ export function ScriptGenerationForm({ selectedLanguage }: ScriptGenerationFormP
       setIsPreparingSlideshow(false);
     }
   };
+
+  const handleGenerateMp4 = async () => {
+    if (!scriptOutput || !audioUrl || storyboardScenes.length === 0 || !storyboardScenes.every(s => s.imageDataUri)) {
+      toast({
+        title: "Cannot Generate MP4",
+        description: "Script, all scene images, and audio must be generated first.",
+        variant: "destructive",
+      });
+      return;
+    }
+    setIsGeneratingMp4(true);
+    setMp4VideoUrl(null);
+    toast({
+      title: "MP4 Generation Started",
+      description: "Preparing your video. This is a placeholder and will take a moment...",
+    });
+
+    try {
+      const response = await fetch('/api/generate-video', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          scenes: storyboardScenes.map(s => ({ title: s.title, imagePrompt: s.imagePrompt, imageDataUri: s.imageDataUri })), // Send necessary scene data
+          audioDataUri: audioUrl,
+          storyTitle: scriptOutput.storyTitle,
+          languageCode: selectedLanguage,
+          style: form.getValues('style'), // Send style as well
+        }),
+      });
+
+      if (!response.ok) {
+        const errorData = await response.json();
+        throw new Error(errorData.message || `Failed to generate MP4: ${response.statusText}`);
+      }
+
+      const result = await response.json();
+      setMp4VideoUrl(result.videoUrl);
+      toast({
+        title: "MP4 Video Ready (Placeholder)",
+        description: "Your video has been processed (using a dummy video for now).",
+      });
+    } catch (error) {
+      console.error("Error generating MP4:", error);
+      toast({
+        title: "MP4 Generation Error",
+        description: (error as Error).message || "An error occurred while preparing the MP4 video.",
+        variant: "destructive",
+      });
+      setMp4VideoUrl(null); // Clear any old URL
+    } finally {
+      setIsGeneratingMp4(false);
+    }
+  };
   
-  const isLoading = isGeneratingScript || isGeneratingImages || isGeneratingAudio || isPreparingSlideshow;
+  const isLoadingPipeline = isGeneratingScript || isGeneratingImages || isGeneratingAudio || isPreparingSlideshow;
+  const isLoading = isLoadingPipeline || isGeneratingMp4;
   const totalScenes = scriptOutput?.scenes?.length || 0;
   const currentSlideData = currentSlideImageIndex !== null && storyboardScenes.length > 0 ? storyboardScenes[currentSlideImageIndex] : null;
+  const allCoreAssetsGenerated = scriptOutput && audioUrl && storyboardScenes.length > 0 && storyboardScenes.every(s => s.imageGenerated || s.imageError) && !isLoadingPipeline;
+
 
   let buttonText = 'Generate Storyboard, Voice & Video Preview';
   if (isGeneratingScript) {
@@ -285,7 +345,7 @@ export function ScriptGenerationForm({ selectedLanguage }: ScriptGenerationFormP
           <PencilLine className="h-8 w-8 text-primary" />
           <CardTitle className="text-3xl">Create Your Storyboard</CardTitle>
         </div>
-        <CardDescription>Select your input method, enter details, and choose a style to generate an educational script, scene images, voice-over, and a video preview in your chosen language.</CardDescription>
+        <CardDescription>Select your input method, enter details, and choose a style to generate an educational script, scene images, voice-over, and a video preview in your chosen language. You can then attempt to generate an MP4 video (experimental).</CardDescription>
       </CardHeader>
       <Form {...form}>
         <form onSubmit={form.handleSubmit(onSubmit)}>
@@ -409,11 +469,24 @@ export function ScriptGenerationForm({ selectedLanguage }: ScriptGenerationFormP
               )}
             />
           </CardContent>
-          <CardFooter>
+          <CardFooter className="flex-col space-y-4">
             <Button type="submit" disabled={isLoading} size="lg" className="w-full text-lg">
-              {isLoading ? <Loader2 className="mr-2 h-5 w-5 animate-spin" /> : null}
+              {isLoadingPipeline && !isGeneratingMp4 ? <Loader2 className="mr-2 h-5 w-5 animate-spin" /> : null}
               {buttonText}
             </Button>
+             {allCoreAssetsGenerated && (
+              <Button 
+                type="button" 
+                onClick={handleGenerateMp4} 
+                disabled={isGeneratingMp4 || isLoadingPipeline} 
+                size="lg" 
+                className="w-full text-lg"
+                variant="outline"
+              >
+                {isGeneratingMp4 ? <Loader2 className="mr-2 h-5 w-5 animate-spin" /> : <Video className="mr-2 h-5 w-5" />}
+                {isGeneratingMp4 ? 'Generating MP4 Video...' : 'Generate MP4 Video (Experimental)'}
+              </Button>
+            )}
           </CardFooter>
         </form>
       </Form>
@@ -507,7 +580,7 @@ export function ScriptGenerationForm({ selectedLanguage }: ScriptGenerationFormP
             </div>
           )}
 
-          {currentSlideData && currentSlideData.imageDataUri && (
+          {currentSlideData && currentSlideData.imageDataUri && !mp4VideoUrl && (
             <div>
               <div className="flex items-center gap-3 mb-2">
                 <Film className="h-7 w-7 text-primary" />
@@ -531,8 +604,24 @@ export function ScriptGenerationForm({ selectedLanguage }: ScriptGenerationFormP
               </div>
             </div>
           )}
+
+          {mp4VideoUrl && (
+            <div className="border-t pt-6 mt-6">
+              <div className="flex items-center gap-3 mb-2">
+                <Video className="h-7 w-7 text-primary" />
+                <h4 className="text-xl font-semibold font-headline">Generated MP4 Video (Placeholder)</h4>
+              </div>
+              <div className="p-4 border rounded-md bg-card shadow-md">
+                <video controls src={mp4VideoUrl} className="w-full rounded-md aspect-video" playsInline>
+                  Your browser does not support the video tag.
+                  <a href={mp4VideoUrl} download target="_blank" rel="noopener noreferrer">Download Video</a>
+                </video>
+                 <p className="text-sm text-muted-foreground mt-2">This is currently a placeholder video. You'll need to implement the actual MP4 generation logic in <code>/api/generate-video</code>.</p>
+              </div>
+            </div>
+          )}
           
-          {(!storyboardScenes.length && !audioUrl && currentSlideImageIndex === null && !isLoading) && (
+          {(!storyboardScenes.length && !audioUrl && currentSlideImageIndex === null && !isLoading && !mp4VideoUrl) && (
              <p className="text-muted-foreground text-center py-4">
               Your generated storyboard, voice, and video preview will appear here.
             </p>
