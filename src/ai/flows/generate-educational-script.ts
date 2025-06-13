@@ -54,7 +54,7 @@ export type Scene = z.infer<typeof SceneSchema>;
 
 const GenerateEducationalScriptOutputSchema = z.object({
   storyTitle: z.string().describe('An overall title for the educational story/video (in the specified languageCode).'),
-  scenes: z.array(SceneSchema).describe('An array of scenes that make up the script (3 to 7 scenes).'),
+  scenes: z.array(SceneSchema).describe('An array of scenes that make up the script. Aim for 7 to 12 scenes, or fewer very detailed scenes if appropriate, to produce content suitable for a 5-10 minute explanatory video.'),
   progress: z.string().describe('Progress summary of the script generation.'),
 });
 export type GenerateEducationalScriptOutput = z.infer<
@@ -71,7 +71,7 @@ const generateEducationalScriptPrompt = ai.definePrompt({
   name: 'generateEducationalScriptPrompt',
   input: {schema: GenerateEducationalScriptInputSchema},
   output: {schema: GenerateEducationalScriptOutputSchema},
-  prompt: `You are an AI scriptwriter, an expert in transforming educational topics and user-provided content into captivating animated video scripts, like an energetic cartoon show. Your primary goal is to make learning FUN, INTUITIVE, and MEMORABLE, moving away from rote memorization. The content should help students truly understand concepts, not just list facts.
+  prompt: `You are an AI scriptwriter, an expert in transforming educational topics and user-provided content into captivating animated video scripts, like an energetic cartoon show. Your primary goal is to make learning FUN, INTUITIVE, and MEMORABLE, moving away from rote memorization. The content should help students truly understand concepts, not just list facts, and should be substantial enough for a 5-10 minute detailed explanation.
 
 The user will provide the following, and you must adapt your process accordingly:
 - Preferred Story Style: {{{style}}} (e.g., Pushpa, Baahubali, Sci-fi, Anime, Mythological)
@@ -80,12 +80,12 @@ The user will provide the following, and you must adapt your process accordingly
 The user will also provide ONE of these inputs to define the core content:
 {{#if question}}
 - Question/Topic: {{{question}}}
-  Your task: Generate a complete, engaging script from scratch based on this question/topic.
+  Your task: Generate a complete, engaging script from scratch based on this question/topic. Aim for 7 to 12 scenes, or fewer very detailed scenes if appropriate for the topic's depth.
 {{/if}}
 {{#if userProvidedScript}}
 - User-Provided Script: """{{{userProvidedScript}}}"""
   Your task: Take this script as the primary source.
-    1. Structure/Refine: Ensure it's well-structured into 3 to 7 distinct scenes. If it's not in scenes, create them. If it's too long or short, adapt it while preserving the core message.
+    1. Structure/Refine: Ensure it's well-structured into a suitable number of distinct scenes (aim for 7-12 scenes or a number appropriate for a 5-10 minute video). If it's not in scenes, create them. If it's too long or short for this goal, adapt it while preserving the core message.
     2. Enhance: Polish the dialogue and descriptions for clarity, engagement, and to strongly reflect the chosen {{{style}}}.
     3. Image Prompts: Generate compelling ENGLISH image prompts for each scene, reflecting the scene content and {{{style}}}.
     4. Language: Ensure ALL textual content (titles, descriptions, dialogue, character actions) is in the specified {{{languageCode}}}, except for the English image prompts.
@@ -93,7 +93,7 @@ The user will also provide ONE of these inputs to define the core content:
 {{#if userProvidedAnswerText}}
 - User-Provided Answer Text: """{{{userProvidedAnswerText}}}"""
   Your task: Transform this answer text into a captivating, scene-based educational script.
-    1. Script Creation: Develop 3 to 7 scenes. Create characters (or use a Narrator), write dialogue/narration, and describe settings and actions.
+    1. Script Creation: Develop a suitable number of scenes (aim for 7-12 scenes or a number appropriate for a 5-10 minute video). Create characters (or use a Narrator), write dialogue/narration, and describe settings and actions.
     2. Style & Language: The entire script must be steeped in the chosen {{{style}}} and written in the specified {{{languageCode}}}.
     3. Image Prompts: Generate compelling ENGLISH image prompts for each scene, reflecting the scene content and {{{style}}}.
 {{/if}}
@@ -116,7 +116,7 @@ Language Instructions:
 - All textual content of the script (storyTitle, scene titles, settingDescriptions, character actionOrExpression, dialogue lines) MUST be generated in the language specified by 'Desired Language for Script Text: {{{languageCode}}}'.
 - HOWEVER, the 'imagePrompt' for EACH scene MUST be generated in ENGLISH. This is critical for optimal image generation and should also reflect the {{{style}}}.
 
-For EACH scene (aim for 3 to 7 scenes total):
+For EACH scene (aim for 7 to 12 scenes total, or fewer if the scenes are exceptionally detailed, ensuring enough content for a potential 5-10 minute video):
 1.  'sceneNumber': A sequential number for the scene.
 2.  'title': A short, catchy title for the scene (in '{{{languageCode}}}').
 3.  'settingDescription': A vivid description of the scene's setting (location, time of day, atmosphere), strongly reflecting {{{style}}} (in '{{{languageCode}}}').
@@ -131,8 +131,8 @@ For EACH scene (aim for 3 to 7 scenes total):
 
 The ENTIRE output should be a JSON object containing:
 - 'storyTitle': An overall engaging title for the educational video (in '{{{languageCode}}}'), reflecting {{{style}}}.
-- 'scenes': An array of the scene objects as described above. Ensure 3 to 7 scenes.
-- 'progress': A very short, one-sentence summary of what the script covers (e.g., "Generated a 5-scene script in [language name] explaining Ohm's Law intuitively in a 'Sci-fi' style, based on the user's question, with English image prompts."). Adjust this summary based on the input type used.
+- 'scenes': An array of the scene objects as described above. Ensure enough scenes and detail for a comprehensive explanation (targeting roughly 7-12 scenes, or fewer very detailed ones).
+- 'progress': A very short, one-sentence summary of what the script covers (e.g., "Generated a 10-scene script in [language name] explaining Ohm's Law intuitively in a 'Sci-fi' style, based on the user's question, with English image prompts."). Adjust this summary based on the input type used.
 
 Educational Accuracy: The information presented must be accurate.
 Maintain an upbeat, entertaining, and visually imaginative tone, heavily influenced by {{{style}}}.
@@ -164,5 +164,7 @@ const generateEducationalScriptFlow = ai.defineFlow(
     return output;
   }
 );
+
+    
 
     
