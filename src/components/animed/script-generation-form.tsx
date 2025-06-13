@@ -8,21 +8,61 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import * as z from 'zod';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
-import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from '@/components/ui/form';
+import { Form, FormControl, FormDescription, FormField, FormItem, FormLabel, FormMessage } from '@/components/ui/form';
 import { Input } from '@/components/ui/input';
+import { Textarea } from '@/components/ui/textarea';
+import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useToast } from '@/hooks/use-toast';
 import { generateEducationalScript, type GenerateEducationalScriptOutput, type Scene } from '@/ai/flows/generate-educational-script';
 import { generateVoiceOver } from '@/ai/flows/generate-voice-over-flow';
 import { generateSceneImage } from '@/ai/flows/generate-scene-image-flow';
-import { Loader2, PencilLine, Volume2, Image as ImageIcon, Film, CheckCircle } from 'lucide-react';
+import { Loader2, PencilLine, Volume2, Image as ImageIcon, Film, CheckCircle, HelpCircle, FileText, MessageSquare } from 'lucide-react';
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from '@/components/ui/accordion';
 
 const storyStyles = ["Pushpa", "Baahubali", "Sci-fi", "Anime", "Mythological"] as const;
+const inputTypes = ["question", "script", "answer"] as const;
 
 const formSchema = z.object({
-  question: z.string().min(10, { message: "Topic must be at least 10 characters." }).max(200, { message: "Topic must be at most 200 characters." }),
+  inputType: z.enum(inputTypes, { required_error: "Please select an input type."}),
+  question: z.string().max(200, { message: "Topic/Question must be at most 200 characters." }).optional(),
   style: z.enum(storyStyles),
+  userScript: z.string().optional(),
+  userAnswer: z.string().optional(),
+}).superRefine((data, ctx) => {
+  if (data.inputType === 'question') {
+    if (!data.question || data.question.trim().length === 0) {
+       ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: "Topic/Question cannot be empty.",
+        path: ['question'],
+      });
+    } else if (data.question.length < 10) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: "Topic/Question must be at least 10 characters.",
+        path: ['question'],
+      });
+    }
+  }
+  if (data.inputType === 'script') {
+    if (!data.userScript || data.userScript.trim().length === 0) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: "Script cannot be empty if 'Provide Script' is selected.",
+        path: ['userScript'],
+      });
+    }
+  }
+  if (data.inputType === 'answer') {
+    if (!data.userAnswer || data.userAnswer.trim().length === 0) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: "Answer cannot be empty if 'Provide Answer' is selected.",
+        path: ['userAnswer'],
+      });
+    }
+  }
 });
 
 type FormValues = z.infer<typeof formSchema>;
@@ -56,10 +96,15 @@ export function ScriptGenerationForm({ selectedLanguage }: ScriptGenerationFormP
   const form = useForm<FormValues>({
     resolver: zodResolver(formSchema),
     defaultValues: {
+      inputType: 'question',
       question: '',
       style: 'Anime',
+      userScript: '',
+      userAnswer: '',
     },
   });
+
+  const watchedInputType = form.watch('inputType');
 
   const constructFullTextFromScenes = (scenes: Scene[]): string => {
     return scenes.map(scene => {
@@ -88,7 +133,7 @@ export function ScriptGenerationForm({ selectedLanguage }: ScriptGenerationFormP
       setAudioUrl(voiceResult.audioDataUri);
       toast({
         title: "Voice Generated!",
-        description: voiceResult.progress,
+        description: `${voiceResult.progress} (Language: ${selectedLanguage.toUpperCase()})`,
       });
     } catch (error) {
       console.error("Error generating voice-over:", error);
@@ -144,10 +189,9 @@ export function ScriptGenerationForm({ selectedLanguage }: ScriptGenerationFormP
       setIsPreparingSlideshow(true);
       setCurrentSlideImageIndex(0);
       toast({
-        title: "Visual Story Started",
+        title: "Video Preview Started",
         description: "Displaying generated scene images.",
       });
-      // Simulate a short delay for "preparing" if needed, then set to false
       setTimeout(() => setIsPreparingSlideshow(false), 500); 
     }
   }, [storyboardScenes, toast]);
@@ -179,14 +223,16 @@ export function ScriptGenerationForm({ selectedLanguage }: ScriptGenerationFormP
 
     try {
       const result = await generateEducationalScript({
-        question: data.question,
+        question: data.inputType === 'question' ? data.question : undefined,
+        userProvidedScript: data.inputType === 'script' ? data.userScript : undefined,
+        userProvidedAnswerText: data.inputType === 'answer' ? data.userAnswer : undefined,
         style: data.style,
         languageCode: selectedLanguage,
       });
       setScriptOutput(result);
       toast({
         title: "Script Generated!",
-        description: result.progress,
+        description: `${result.progress} (Language: ${selectedLanguage.toUpperCase()})`,
       });
       setIsGeneratingScript(false); 
 
@@ -232,7 +278,6 @@ export function ScriptGenerationForm({ selectedLanguage }: ScriptGenerationFormP
     buttonText = 'Preparing Video Preview...';
   }
 
-
   return (
     <Card className="shadow-lg">
       <CardHeader>
@@ -240,24 +285,105 @@ export function ScriptGenerationForm({ selectedLanguage }: ScriptGenerationFormP
           <PencilLine className="h-8 w-8 text-primary" />
           <CardTitle className="text-3xl">Create Your Storyboard</CardTitle>
         </div>
-        <CardDescription>Enter a topic and style to generate an educational script, scene images, voice-over, and a video preview in your chosen language.</CardDescription>
+        <CardDescription>Select your input method, enter details, and choose a style to generate an educational script, scene images, voice-over, and a video preview in your chosen language.</CardDescription>
       </CardHeader>
       <Form {...form}>
         <form onSubmit={form.handleSubmit(onSubmit)}>
           <CardContent className="space-y-6">
             <FormField
               control={form.control}
-              name="question"
+              name="inputType"
               render={({ field }) => (
-                <FormItem>
-                  <FormLabel className="text-lg">Topic / Question</FormLabel>
+                <FormItem className="space-y-3">
+                  <FormLabel className="text-lg">How would you like to provide content?</FormLabel>
                   <FormControl>
-                    <Input placeholder="e.g., How does photosynthesis work?" {...field} className="text-base" />
+                    <RadioGroup
+                      onValueChange={field.onChange}
+                      defaultValue={field.value}
+                      className="flex flex-col space-y-2 sm:flex-row sm:space-y-0 sm:space-x-4"
+                    >
+                      <FormItem className="flex items-center space-x-3 space-y-0">
+                        <FormControl>
+                          <RadioGroupItem value="question" />
+                        </FormControl>
+                        <FormLabel className="font-normal text-base flex items-center gap-2">
+                          <HelpCircle className="h-5 w-5 text-primary" /> Ask a Question / Topic
+                        </FormLabel>
+                      </FormItem>
+                      <FormItem className="flex items-center space-x-3 space-y-0">
+                        <FormControl>
+                          <RadioGroupItem value="script" />
+                        </FormControl>
+                        <FormLabel className="font-normal text-base flex items-center gap-2">
+                           <FileText className="h-5 w-5 text-primary" /> Provide Full Script
+                        </FormLabel>
+                      </FormItem>
+                      <FormItem className="flex items-center space-x-3 space-y-0">
+                        <FormControl>
+                          <RadioGroupItem value="answer" />
+                        </FormControl>
+                        <FormLabel className="font-normal text-base flex items-center gap-2">
+                          <MessageSquare className="h-5 w-5 text-primary" /> Provide Answer Text
+                        </FormLabel>
+                      </FormItem>
+                    </RadioGroup>
                   </FormControl>
                   <FormMessage />
                 </FormItem>
               )}
             />
+
+            {watchedInputType === 'question' && (
+              <FormField
+                control={form.control}
+                name="question"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel className="text-lg">Your Question / Topic</FormLabel>
+                    <FormControl>
+                      <Input placeholder="e.g., How does photosynthesis work?" {...field} className="text-base" />
+                    </FormControl>
+                    <FormDescription>The AI will generate a script based on this.</FormDescription>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+            )}
+
+            {watchedInputType === 'script' && (
+              <FormField
+                control={form.control}
+                name="userScript"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel className="text-lg">Your Full Script</FormLabel>
+                    <FormControl>
+                      <Textarea placeholder="Paste your full script here. The AI will structure it into scenes, generate image prompts, and apply the selected style." {...field} className="text-base min-h-[150px]" />
+                    </FormControl>
+                    <FormDescription>Ensure your script is detailed. The AI will adapt it to the chosen style and language.</FormDescription>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+            )}
+
+            {watchedInputType === 'answer' && (
+              <FormField
+                control={form.control}
+                name="userAnswer"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel className="text-lg">Your Answer Text</FormLabel>
+                    <FormControl>
+                      <Textarea placeholder="Provide the educational content/answer here. The AI will transform this into an engaging script." {...field} className="text-base min-h-[150px]" />
+                    </FormControl>
+                    <FormDescription>The AI will create characters, dialogue, and scenes based on this answer, in the chosen style and language.</FormDescription>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+            )}
+
             <FormField
               control={form.control}
               name="style"
@@ -296,7 +422,7 @@ export function ScriptGenerationForm({ selectedLanguage }: ScriptGenerationFormP
         <CardContent className="mt-6 border-t pt-6 space-y-6">
           <div>
             <h3 className="text-2xl font-semibold mb-1 font-headline">{scriptOutput.storyTitle || "Generated Story"}</h3>
-            <p className="text-sm text-muted-foreground mb-4 italic">{scriptOutput.progress}</p>
+            <p className="text-sm text-muted-foreground mb-4 italic">{scriptOutput.progress} (Language: {selectedLanguage.toUpperCase()})</p>
           </div>
 
           {audioUrl && (
@@ -389,14 +515,14 @@ export function ScriptGenerationForm({ selectedLanguage }: ScriptGenerationFormP
                   Your AnimEd Video Preview (Scene {currentSlideData.sceneNumber} of {storyboardScenes.length} - Language: {selectedLanguage.toUpperCase()})
                 </h4>
               </div>
-              <div className="p-4 border rounded-md bg-card shadow-md overflow-hidden"> {/* Added overflow-hidden */}
+              <div className="p-4 border rounded-md bg-card shadow-md overflow-hidden">
                 <Image
-                  key={currentSlideData.sceneNumber} // Ensures animation triggers on change
+                  key={currentSlideData.sceneNumber} 
                   src={currentSlideData.imageDataUri}
                   alt={`Scene ${currentSlideData.sceneNumber} - ${currentSlideData.title}`}
                   width={800}
                   height={450}
-                  className="rounded-md aspect-video object-contain w-full animate-in fade-in duration-1000" // Added animation
+                  className="rounded-md aspect-video object-contain w-full animate-in fade-in duration-1000"
                   data-ai-hint={currentSlideData.title.toLowerCase().split(' ').slice(0,2).join(' ') || "story slide"}
                 />
                  <p className="text-center text-sm text-muted-foreground mt-2">
@@ -418,3 +544,4 @@ export function ScriptGenerationForm({ selectedLanguage }: ScriptGenerationFormP
   );
 }
 
+    
