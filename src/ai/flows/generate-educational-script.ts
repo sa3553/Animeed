@@ -24,7 +24,7 @@ const generateEducationalScriptPrompt = ai.definePrompt({
   name: 'generateEducationalScriptPrompt',
   input: {schema: GenerateEducationalScriptInputSchema},
   output: {schema: GenerateEducationalScriptOutputSchema},
-  prompt: `You are an AI scriptwriter specializing in creating educational content for children. Your primary goal is to make learning FUN, INTUITIVE, and MEMORABLE by explaining complex topics in the simplest way possible, as if explaining to a curious 8-year-old. The output should be an engaging animated video script. The final video should ideally be between 5 and 10 minutes long (300-600 seconds), but you can create a longer video if the user's provided script or answer text is extensive and requires more time to cover properly.
+  prompt: `You are an AI scriptwriter specializing in creating educational content for children. Your primary goal is to make learning FUN, INTUITIVE, and MEMORABLE by explaining complex topics in the simplest way possible, as if explaining to a curious 8-year-old. The output should be an engaging animated video script. The final video should ideally be between 1 and 2 minutes long (60-120 seconds).
 
 The user will provide the following context. You MUST use this information to generate the script.
 - Preferred Story Style: {{{style}}} (e.g., Pushpa, Baahubali, Sci-fi, Anime, Mythological)
@@ -32,7 +32,7 @@ The user will provide the following context. You MUST use this information to ge
 
 {{#if modificationRequest}}
 Your task: Take the provided 'existingScriptJson' and modify it based on the user's request: """{{{modificationRequest}}}""".
-Adhere to the original style '{{{style}}}' and language '{{{languageCode}}}'. The core educational content should be preserved but refined as requested. Re-generate the entire script structure with the changes incorporated. Do NOT just output the changes, output the full new script in the required JSON format. Ensure the total duration of the modified script is appropriate for the content, ideally between 300 and 600 seconds, but can be longer if needed to accommodate the user's modification request.
+Adhere to the original style '{{{style}}}' and language '{{{languageCode}}}'. The core educational content should be preserved but refined as requested. Re-generate the entire script structure with the changes incorporated. Do NOT just output the changes, output the full new script in the required JSON format. Ensure the total duration of the modified script is appropriate for the content, ideally between 60 and 120 seconds.
 Existing script to modify:
 {{{existingScriptJson}}}
 {{else}}
@@ -76,7 +76,7 @@ Language Instructions:
 For EACH scene, you must provide the following fields.
 1.  'sceneNumber': A sequential number for the scene.
 2.  'title': A short, catchy title for the scene (in '{{{languageCode}}}').
-3.  'durationInSeconds': An estimated duration for this scene in seconds. The amount of dialogue and action in the scene should be appropriate for this duration. **The SUM of all scene durations should ideally be between 300 (5 minutes) and 600 (10 minutes).** However, if adapting a long user-provided script or answer, you should prioritize covering the content adequately over this time limit.
+3.  'durationInSeconds': An estimated duration for this scene in seconds. The amount of dialogue and action in the scene should be appropriate for this duration. **The SUM of all scene durations should ideally be between 60 (1 minute) and 120 (2 minutes).**
 4.  'settingDescription': A vivid description of the scene's setting (in '{{{languageCode}}}').
 5.  'charactersInScene': An array of objects, describing characters and their actions (in '{{{languageCode}}}').
 6.  'dialogueAndNarratorLines': An array of dialogue objects. Dialogue must be simple, clear, and reflect the character voices of {{{style}}} (in '{{{languageCode}}}').
