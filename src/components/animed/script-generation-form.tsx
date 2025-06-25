@@ -1,7 +1,7 @@
 
 "use client";
 
-import { useState, useRef, useCallback, useEffect } from 'react';
+import { useState, useRef, useCallback } from 'react';
 import Image from 'next/image';
 import { useForm, type SubmitHandler } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -13,11 +13,10 @@ import { Textarea } from '@/components/ui/textarea';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { useToast } from '@/hooks/use-toast';
-import { generateEducationalScript, type GenerateEducationalScriptOutput, type Scene, type DialogueLine } from '@/ai/flows/generate-educational-script';
+import { generateEducationalScript, type Scene } from '@/ai/flows/generate-educational-script';
 import { generateVoiceOver } from '@/ai/flows/generate-voice-over-flow';
 import { generateSceneImage } from '@/ai/flows/generate-scene-image-flow';
-import { Loader2, PencilLine, Volume2, Image as ImageIcon, Film, CheckCircle, Video, Upload, Camera, FileUp, XCircle, Wand2, BotMessageSquare, FileText, ClipboardCopy } from 'lucide-react';
-import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from '@/components/ui/accordion';
+import { Loader2, PencilLine, Video, Upload, Camera, FileUp, XCircle, Film } from 'lucide-react';
 import { CameraSnapshotDialog } from '@/components/animed/camera-snapshot-dialog';
 import { Input } from '../ui/input';
 
@@ -62,37 +61,21 @@ const formSchema = z.object({
     }
 });
 
-
 type FormValues = z.infer<typeof formSchema>;
 
 interface SceneWithImage extends Scene {
   imageDataUri?: string;
-  imageGenerated?: boolean;
-  imageError?: boolean;
 }
 
 interface ScriptGenerationFormProps {
   selectedLanguage: string;
 }
 
-const SLIDESHOW_INTERVAL = 3000;
-
 export function ScriptGenerationForm({ selectedLanguage }: ScriptGenerationFormProps) {
-  const [isGeneratingScript, setIsGeneratingScript] = useState(false);
-  const [isModifyingScript, setIsModifyingScript] = useState(false);
-  const [isGeneratingImages, setIsGeneratingImages] = useState(false);
-  const [isGeneratingAudio, setIsGeneratingAudio] = useState(false);
-  const [isPreparingSlideshow, setIsPreparingSlideshow] = useState(false);
-  const [isGeneratingMp4, setIsGeneratingMp4] = useState(false);
-  
-  const [scriptOutput, setScriptOutput] = useState<GenerateEducationalScriptOutput | null>(null);
-  const [storyboardScenes, setStoryboardScenes] = useState<SceneWithImage[]>([]);
-  const [audioUrl, setAudioUrl] = useState<string | null>(null);
+  const [isLoading, setIsLoading] = useState(false);
+  const [loadingMessage, setLoadingMessage] = useState('');
   const [mp4VideoUrl, setMp4VideoUrl] = useState<string | null>(null);
-  const [imagesGeneratedCount, setImagesGeneratedCount] = useState(0);
-  const [currentSlideImageIndex, setCurrentSlideImageIndex] = useState<number | null>(null);
-
-  const [modificationPrompt, setModificationPrompt] = useState('');
+  
   const [uploadedImage, setUploadedImage] = useState<string | null>(null);
   const [uploadedPdf, setUploadedPdf] = useState<File | null>(null);
   const [isCameraDialogOpen, setIsCameraDialogOpen] = useState(false);
@@ -145,187 +128,16 @@ export function ScriptGenerationForm({ selectedLanguage }: ScriptGenerationFormP
     setUploadedPdf(null); // Can't have both
     toast({ title: "Image Captured!", description: "The photo from your camera has been attached." });
   };
-  
-  const resetForNewGeneration = () => {
-    setIsGeneratingScript(false);
-    setIsModifyingScript(false);
-    setIsGeneratingImages(false);
-    setIsGeneratingAudio(false);
-    setIsPreparingSlideshow(false);
-    setIsGeneratingMp4(false);
-    setScriptOutput(null);
-    setStoryboardScenes([]);
-    setAudioUrl(null);
-    setMp4VideoUrl(null);
-    setCurrentSlideImageIndex(null);
-    setImagesGeneratedCount(0);
-  };
-  
-  const constructFullTextFromScenes = (scenes: Scene[]): string => {
-    if (!scenes || scenes.length === 0) return "No script content generated.";
-    return scenes.map(scene => {
-      const sceneHeader = `--- SCENE ${scene.sceneNumber}: ${scene.title} ---\nSetting: ${scene.settingDescription}`;
-      const dialogue = scene.dialogueAndNarratorLines.map(line => `${line.characterName}: ${line.line}`).join('\n');
-      return `${sceneHeader}\n\n${dialogue}`;
-    }).join('\n\n');
-  };
-
-  const constructMasterVideoPrompt = (output: GenerateEducationalScriptOutput | null): string => {
-    if (!output || !output.scenes || output.scenes.length === 0) return "No content available to generate a video prompt.";
-    let prompt = `Video Title: ${output.storyTitle}\n\n`;
-    prompt += `Overall Style: ${form.getValues('style')}\n\n`;
-    prompt += `A short, animated educational video for children. The story explains a concept in a simple, fun, and memorable way.\n\n--- SCENES ---\n\n`;
-    
-    output.scenes.forEach(scene => {
-        prompt += `Scene ${scene.sceneNumber}: ${scene.title}\n`;
-        prompt += `Visuals: ${scene.settingDescription}. ${scene.charactersInScene.map(c => `${c.characterName} is ${c.actionOrExpression}`).join('. ')}. This scene should look like the generated image prompt: "${scene.imagePrompt}".\n`;
-        prompt += `Narration/Dialogue:\n`;
-        scene.dialogueAndNarratorLines.forEach(line => {
-            prompt += `- ${line.characterName}: ${line.line}\n`;
-        });
-        prompt += `\n`;
-    });
-
-    return prompt;
-  };
-
-  const handleCopyToClipboard = (text: string) => {
-    navigator.clipboard.writeText(text).then(() => {
-        toast({ title: "Copied to Clipboard!", description: "The master prompt is ready to be pasted." });
-    }, (err) => {
-        toast({ title: "Copy Failed", description: "Could not copy text to clipboard.", variant: "destructive" });
-        console.error('Could not copy text: ', err);
-    });
-  };
-
-  const handleGenerateVoice = async (scenes: Scene[]) => {
-    if (!scenes || scenes.length === 0) {
-      toast({ title: "Audio Generation Skipped", description: "No script content to generate voice-over.", variant: "default" });
-      return;
-    }
-    setIsGeneratingAudio(true);
-    setAudioUrl(null);
-    const allDialogueLines = scenes.flatMap(scene => scene.dialogueAndNarratorLines);
-
-    if (allDialogueLines.length === 0) {
-        toast({ title: "Audio Generation Skipped", description: "Script contains no dialogue or narration to speak.", variant: "default" });
-        setIsGeneratingAudio(false);
-        return;
-    }
-
-    try {
-      const voiceResult = await generateVoiceOver({ 
-        dialogueLines: allDialogueLines,
-        languageCode: selectedLanguage 
-      });
-      setAudioUrl(voiceResult.audioDataUri);
-      toast({
-        title: "Voice Generated!",
-        description: `${voiceResult.progress}`,
-      });
-    } catch (error) {
-      console.error("Error generating voice-over:", error);
-      toast({
-        title: "Voice Generation Error",
-        description: (error as Error).message || "Failed to generate voice-over.",
-        variant: "destructive",
-      });
-    } finally {
-      setIsGeneratingAudio(false);
-    }
-  };
-
-  const handleGenerateSceneImages = async (scenes: Scene[]) => {
-    if (!scenes || scenes.length === 0) {
-      return;
-    }
-    setIsGeneratingImages(true);
-    setImagesGeneratedCount(0);
-    const scenesWithImages: SceneWithImage[] = scenes.map(scene => ({ ...scene, imageGenerated: false, imageError: false }));
-    setStoryboardScenes(scenesWithImages); 
-
-    let generatedCount = 0;
-    for (let i = 0; i < scenes.length; i++) {
-      try {
-        const imageResult = await generateSceneImage({ imagePrompt: scenes[i].imagePrompt });
-        scenesWithImages[i].imageDataUri = imageResult.imageDataUri;
-        scenesWithImages[i].imageGenerated = true;
-        toast({
-          title: `Image for Scene ${scenes[i].sceneNumber} Ready!`,
-          description: imageResult.feedback,
-          variant: imageResult.imageDataUri.includes('Error') || imageResult.imageDataUri.includes('Failed') ? "destructive" : "default",
-        });
-      } catch (error) {
-        console.error(`Error generating image for scene ${scenes[i].sceneNumber}:`, error);
-        scenesWithImages[i].imageDataUri = 'https://placehold.co/600x400.png?text=Error'; 
-        scenesWithImages[i].imageError = true;
-        toast({
-          title: `Image Error for Scene ${scenes[i].sceneNumber}`,
-          description: "Failed to generate image.",
-          variant: "destructive",
-        });
-      }
-      generatedCount++;
-      setImagesGeneratedCount(generatedCount);
-      setStoryboardScenes([...scenesWithImages]); 
-    }
-    setIsGeneratingImages(false);
-  };
-  
-  const startSlideshow = useCallback(() => {
-    if (storyboardScenes.length > 0 && storyboardScenes.every(s => s.imageGenerated || s.imageError)) {
-      setIsPreparingSlideshow(true);
-      setCurrentSlideImageIndex(0);
-      toast({
-        title: "Video Preview Started",
-        description: "Displaying generated scene images.",
-      });
-      setTimeout(() => setIsPreparingSlideshow(false), 500); 
-    }
-  }, [storyboardScenes, toast]);
-  
-  const runGenerationPipeline = useCallback(async (result: GenerateEducationalScriptOutput | null, isModification = false) => {
-    if (!result) return;
-    
-    setScriptOutput(result);
-    toast({
-        title: isModification ? "Script Modified!" : "Script Generated!",
-        description: `${result.progress} (Language: ${selectedLanguage.toUpperCase()})`,
-    });
-    
-    if (result.scenes && result.scenes.length > 0) {
-        setStoryboardScenes(result.scenes.map(s => ({...s, imageGenerated: false, imageError: false })));
-        await handleGenerateSceneImages(result.scenes); 
-        await handleGenerateVoice(result.scenes); 
-        startSlideshow(); 
-    } else {
-        toast({
-            title: "No Scenes Generated",
-            description: "The script generation did not produce any scenes.",
-            variant: "default"
-        });
-        setIsPreparingSlideshow(false); 
-    }
-  }, [selectedLanguage, startSlideshow, toast]);
-
-  useEffect(() => {
-    let slideshowTimer: NodeJS.Timeout;
-    if (currentSlideImageIndex !== null && storyboardScenes.length > 0 && !isPreparingSlideshow && !isGeneratingAudio && !isGeneratingImages && !isGeneratingScript && !isGeneratingMp4) {
-      slideshowTimer = setTimeout(() => {
-        setCurrentSlideImageIndex((prevIndex) => {
-          if (prevIndex === null) return 0;
-          return (prevIndex + 1) % storyboardScenes.length;
-        });
-      }, SLIDESHOW_INTERVAL);
-    }
-    return () => clearTimeout(slideshowTimer);
-  }, [currentSlideImageIndex, storyboardScenes, isPreparingSlideshow, isGeneratingAudio, isGeneratingImages, isGeneratingScript, isGeneratingMp4]);
 
   const onSubmit: SubmitHandler<FormValues> = async (data) => {
-    resetForNewGeneration();
-    setIsGeneratingScript(true);
+    setMp4VideoUrl(null);
+    setIsLoading(true);
+    setLoadingMessage('Starting generation...');
+
     try {
-      const result = await generateEducationalScript({
+      // 1. Generate Script
+      setLoadingMessage('Step 1/4: Generating creative script...');
+      const scriptResult = await generateEducationalScript({
         promptText: data.inputType === 'Question' ? data.promptText : undefined,
         userProvidedScript: data.inputType === 'Script' ? data.userProvidedScript : undefined,
         userProvidedAnswerText: data.inputType === 'Answer' ? data.userProvidedAnswerText : undefined,
@@ -333,76 +145,55 @@ export function ScriptGenerationForm({ selectedLanguage }: ScriptGenerationFormP
         style: data.style,
         languageCode: selectedLanguage,
       });
-      setIsGeneratingScript(false);
-      await runGenerationPipeline(result);
-    } catch (error) {
-      console.error("Error during script generation:", error);
-      toast({
-        title: "Generation Error",
-        description: (error as Error).message || "An error occurred during the generation process.",
-        variant: "destructive",
+
+      if (!scriptResult || !scriptResult.scenes || scriptResult.scenes.length === 0) {
+        throw new Error("Script generation failed or produced no scenes.");
+      }
+      toast({ title: "Script Generated!", description: "Moving to image generation..."});
+
+      // 2. Generate Images
+      setLoadingMessage(`Step 2/4: Generating ${scriptResult.scenes.length} scene images...`);
+      const scenesWithImages: SceneWithImage[] = await Promise.all(
+        scriptResult.scenes.map(async (scene) => {
+          try {
+            const imageResult = await generateSceneImage({ imagePrompt: scene.imagePrompt });
+            return { ...scene, imageDataUri: imageResult.imageDataUri };
+          } catch (e) {
+            console.error(`Failed to generate image for scene ${scene.sceneNumber}`, e);
+            // Return with a placeholder on error for a specific image
+            return { ...scene, imageDataUri: 'https://placehold.co/600x400.png?text=Error' };
+          }
+        })
+      );
+      toast({ title: "All Images Generated!", description: "Proceeding to voice-over..."});
+
+      // 3. Generate Audio
+      setLoadingMessage('Step 3/4: Generating voice-over...');
+      const allDialogueLines = scenesWithImages.flatMap(scene => scene.dialogueAndNarratorLines);
+      if (allDialogueLines.length === 0) {
+        // If there's no dialogue, we can't generate audio, but we can still make a silent video.
+        toast({ title: "No Dialogue Found", description: "Skipping audio generation.", variant: "default" });
+        // Set a dummy audio URL or handle this case in the video generation API
+      }
+      
+      const voiceResult = await generateVoiceOver({
+        dialogueLines: allDialogueLines,
+        languageCode: selectedLanguage,
       });
-      setIsGeneratingScript(false);
-    }
-  };
-  
-  const handleModifyScript = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!modificationPrompt.trim() || !scriptOutput) return;
+      toast({ title: "Voice-over Ready!", description: "Final step: assembling the video."});
 
-    setIsModifyingScript(true);
-    // Clear previous assets before regenerating
-    setAudioUrl(null);
-    setMp4VideoUrl(null);
-    setCurrentSlideImageIndex(null);
 
-    try {
-        const result = await generateEducationalScript({
-            existingScriptJson: JSON.stringify(scriptOutput),
-            modificationRequest: modificationPrompt,
-            style: form.getValues('style'),
-            languageCode: selectedLanguage,
-        });
-        await runGenerationPipeline(result, true);
-    } catch (error) {
-        console.error("Error modifying script:", error);
-        toast({
-            title: "Modification Error",
-            description: (error as Error).message || "An error occurred while modifying the script.",
-            variant: "destructive",
-        });
-    } finally {
-        setIsModifyingScript(false);
-        setModificationPrompt('');
-    }
-  };
-
-  const handleGenerateMp4 = async () => {
-    if (!scriptOutput || !audioUrl || storyboardScenes.length === 0 || !storyboardScenes.every(s => s.imageDataUri)) {
-      toast({
-        title: "Cannot Generate MP4",
-        description: "Script, all scene images, and audio must be generated first.",
-        variant: "destructive",
-      });
-      return;
-    }
-    setIsGeneratingMp4(true);
-    setMp4VideoUrl(null);
-    toast({
-      title: "MP4 Generation Started",
-      description: "Preparing your video. This is a placeholder and will take a moment...",
-    });
-
-    try {
+      // 4. Generate Video (Placeholder)
+      setLoadingMessage('Step 4/4: Assembling the final video...');
       const response = await fetch('/api/generate-video', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          scenes: storyboardScenes.map(s => ({ title: s.title, imagePrompt: s.imagePrompt, imageDataUri: s.imageDataUri })),
-          audioDataUri: audioUrl,
-          storyTitle: scriptOutput.storyTitle,
+          scenes: scenesWithImages.map(s => ({ imageDataUri: s.imageDataUri })),
+          audioDataUri: voiceResult.audioDataUri,
+          storyTitle: scriptResult.storyTitle,
           languageCode: selectedLanguage,
-          style: form.getValues('style'),
+          style: data.style,
         }),
       });
 
@@ -411,47 +202,25 @@ export function ScriptGenerationForm({ selectedLanguage }: ScriptGenerationFormP
         throw new Error(errorData.message || `Failed to generate MP4: ${response.statusText}`);
       }
 
-      const result = await response.json();
-      setMp4VideoUrl(result.videoUrl);
+      const videoResult = await response.json();
+      setMp4VideoUrl(videoResult.videoUrl);
       toast({
-        title: "MP4 Video Ready (Placeholder)",
-        description: "Your video has been processed (using a dummy video for now).",
+        title: "Your Video is Ready!",
+        description: "The video has been generated successfully (using a placeholder).",
       });
+
     } catch (error) {
-      console.error("Error generating MP4:", error);
+      console.error("Error during video generation pipeline:", error);
       toast({
-        title: "MP4 Generation Error",
-        description: (error as Error).message || "An error occurred while preparing the MP4 video.",
+        title: "Generation Error",
+        description: (error as Error).message || "An error occurred during the generation process.",
         variant: "destructive",
       });
-      setMp4VideoUrl(null);
     } finally {
-      setIsGeneratingMp4(false);
+      setIsLoading(false);
+      setLoadingMessage('');
     }
   };
-
-  const isLoadingPipeline = isGeneratingImages || isGeneratingAudio || isPreparingSlideshow;
-  const isGenerating = isGeneratingScript || isModifyingScript;
-  const isLoading = isGenerating || isLoadingPipeline || isGeneratingMp4;
-  
-  const totalScenes = scriptOutput?.scenes?.length || 0;
-  const currentSlideData = currentSlideImageIndex !== null && storyboardScenes.length > 0 ? storyboardScenes[currentSlideImageIndex] : null;
-  const allCoreAssetsGenerated = scriptOutput && audioUrl && storyboardScenes.length > 0 && storyboardScenes.every(s => s.imageGenerated || s.imageError) && !isLoadingPipeline && !isGenerating;
-
-  let buttonText = 'Generate Story Content';
-  if (isGeneratingScript) {
-    buttonText = 'Generating Script...';
-  } else if (isModifyingScript) {
-    buttonText = 'Modifying Script...';
-  } else if (isGeneratingImages) {
-    buttonText = `Generating Images (${imagesGeneratedCount}/${totalScenes})...`;
-  } else if (isGeneratingAudio) {
-    buttonText = 'Generating Voice...';
-  } else if (isPreparingSlideshow) {
-    buttonText = 'Preparing Video Preview...';
-  }
-  
-  const masterVideoPrompt = constructMasterVideoPrompt(scriptOutput);
 
   return (
     <>
@@ -461,7 +230,7 @@ export function ScriptGenerationForm({ selectedLanguage }: ScriptGenerationFormP
             <PencilLine className="h-8 w-8 text-primary" />
             <CardTitle className="text-3xl">Create Your Story</CardTitle>
           </div>
-          <CardDescription>Choose an input method, provide your content, and select a style to generate your educational story.</CardDescription>
+          <CardDescription>Provide your content, select a style, and get a finished video.</CardDescription>
         </CardHeader>
         <Form {...form}>
           <form onSubmit={form.handleSubmit(onSubmit)}>
@@ -615,24 +384,11 @@ export function ScriptGenerationForm({ selectedLanguage }: ScriptGenerationFormP
                 )}
               />
             </CardContent>
-            <CardFooter className="flex-col space-y-4">
-                <Button type="submit" disabled={isLoading} size="lg" className="w-full text-lg">
-                    {isGenerating && <Loader2 className="mr-2 h-5 w-5 animate-spin" />}
-                    {buttonText}
-                </Button>
-                {allCoreAssetsGenerated && (
-                  <Button 
-                    type="button" 
-                    onClick={handleGenerateMp4} 
-                    disabled={isGeneratingMp4 || isLoadingPipeline || isGenerating} 
-                    size="lg" 
-                    className="w-full text-lg"
-                    variant="outline"
-                  >
-                    {isGeneratingMp4 ? <Loader2 className="mr-2 h-5 w-5 animate-spin" /> : <Video className="mr-2 h-5 w-5" />}
-                    {isGeneratingMp4 ? 'Generating MP4 Video...' : 'Generate MP4 Video (Experimental)'}
-                  </Button>
-                )}
+            <CardFooter>
+              <Button type="submit" disabled={isLoading} size="lg" className="w-full text-lg">
+                  {isLoading ? <Loader2 className="mr-2 h-5 w-5 animate-spin" /> : <Video className="mr-2 h-5 w-5" />}
+                  {isLoading ? loadingMessage : 'Generate Your Video'}
+              </Button>
             </CardFooter>
           </form>
         </Form>
@@ -640,158 +396,25 @@ export function ScriptGenerationForm({ selectedLanguage }: ScriptGenerationFormP
       
       <CameraSnapshotDialog open={isCameraDialogOpen} onOpenChange={setIsCameraDialogOpen} onSnapshot={handleSnapshot} />
       
-      {scriptOutput && (
-        <div className="mt-8 space-y-8">
-            <Card className="shadow-lg">
-                <CardHeader>
-                    <h3 className="text-2xl font-semibold font-headline">{scriptOutput.storyTitle || "Generated Story"}</h3>
-                    <p className="text-sm text-muted-foreground italic">{scriptOutput.progress} (Language: ${selectedLanguage.toUpperCase()})</p>
-                </CardHeader>
-
-                {audioUrl && (
-                    <CardContent className="border-t pt-6">
-                        <div className="flex items-center gap-3 mb-2">
-                            <Volume2 className="h-7 w-7 text-primary" />
-                            <h4 className="text-xl font-semibold font-headline">Full Story Voice Output</h4>
-                        </div>
-                        <audio controls src={audioUrl} className="w-full">
-                            Your browser does not support the audio element.
-                        </audio>
-                    </CardContent>
-                )}
-                
-                {storyboardScenes.length > 0 && (
-                    <CardContent className="border-t pt-6">
-                        <div className="flex items-center gap-3 mb-2">
-                            <ImageIcon className="h-7 w-7 text-primary" />
-                            <h4 className="text-xl font-semibold font-headline">Storyboard Scenes</h4>
-                        </div>
-                        <Accordion type="single" collapsible className="w-full">
-                            {storyboardScenes.map((scene, index) => (
-                            <AccordionItem value={`scene-${scene.sceneNumber}`} key={scene.sceneNumber}>
-                                <AccordionTrigger className="text-lg hover:no-underline">
-                                <div className="flex items-center gap-2">
-                                    {scene.imageGenerated && !scene.imageError ? <CheckCircle className="h-5 w-5 text-green-500"/> : isGeneratingImages && imagesGeneratedCount <= index && imagesGeneratedCount < totalScenes ? <Loader2 className="h-5 w-5 animate-spin text-primary"/> : <ImageIcon className="h-5 w-5 text-muted-foreground"/> }
-                                    Scene {scene.sceneNumber}: {scene.title}
-                                </div>
-                                </AccordionTrigger>
-                                <AccordionContent className="space-y-4 pt-4">
-                                <div className="grid grid-cols-1 md:grid-cols-2 gap-4 items-start">
-                                    <div>
-                                    {scene.imageDataUri ? (
-                                        <Image src={scene.imageDataUri} alt={`Scene ${scene.sceneNumber} - ${scene.title}`} width={600} height={400} className="rounded-md border shadow-md aspect-video object-cover" data-ai-hint={scene.title.toLowerCase().split(' ').slice(0,2).join(' ') || "animation scene"} />
-                                    ) : isGeneratingImages && imagesGeneratedCount <= index && imagesGeneratedCount < totalScenes ? ( 
-                                        <div className="w-full aspect-video bg-muted rounded-md flex items-center justify-center"><Loader2 className="h-8 w-8 animate-spin text-primary" /></div>
-                                    ) : (
-                                        <div className="w-full aspect-video bg-muted rounded-md flex items-center justify-center" data-ai-hint="placeholder scene"><ImageIcon className="h-12 w-12 text-muted-foreground" /></div>
-                                    )}
-                                    <p className="text-xs text-muted-foreground mt-1 italic">Image Prompt (English): {scene.imagePrompt}</p>
-                                    </div>
-                                    <div className="space-y-3">
-                                    <div><h5 className="font-semibold text-md">Setting:</h5><p className="text-sm text-foreground/90">{scene.settingDescription}</p></div>
-                                    {scene.charactersInScene && scene.charactersInScene.length > 0 && ( <div><h5 className="font-semibold text-md">Characters & Actions:</h5><ul className="list-disc list-inside text-sm space-y-1">{scene.charactersInScene.map((char, charIdx) => ( <li key={charIdx}><strong>{char.characterName}:</strong> {char.actionOrExpression}</li> ))}</ul></div> )}
-                                    <div><h5 className="font-semibold text-md">Dialogue & Narration:</h5><div className="space-y-1 text-sm max-h-60 overflow-y-auto pr-2 rounded-md bg-muted/30 p-2">{scene.dialogueAndNarratorLines.map((line, lineIdx) => ( <p key={lineIdx}><strong>{line.characterName}:</strong> {line.line}</p>))}</div></div>
-                                    </div>
-                                </div>
-                                </AccordionContent>
-                            </AccordionItem>
-                            ))}
-                        </Accordion>
-                    </CardContent>
-                )}
-
-                {currentSlideData && currentSlideData.imageDataUri && !mp4VideoUrl && (
-                    <CardContent className="border-t pt-6">
-                        <div className="flex items-center gap-3 mb-2">
-                            <Film className="h-7 w-7 text-primary" />
-                            <h4 className="text-xl font-semibold font-headline">Your AnimEd Video Preview</h4>
-                        </div>
-                        <div className="p-4 border rounded-md bg-card shadow-md overflow-hidden">
-                            <Image key={currentSlideData.sceneNumber} src={currentSlideData.imageDataUri} alt={`Scene ${currentSlideData.sceneNumber} - ${currentSlideData.title}`} width={800} height={450} className="rounded-md aspect-video object-contain w-full animate-in fade-in duration-1000" data-ai-hint={currentSlideData.title.toLowerCase().split(' ').slice(0,2).join(' ') || "story slide"} />
-                            <p className="text-center text-sm text-muted-foreground mt-2">Scene {currentSlideData.sceneNumber}: {currentSlideData.title}</p>
-                        </div>
-                    </CardContent>
-                )}
-
-                {mp4VideoUrl && (
-                    <CardContent className="border-t pt-6">
-                        <div className="flex items-center gap-3 mb-2">
-                            <Video className="h-7 w-7 text-primary" />
-                            <h4 className="text-xl font-semibold font-headline">Generated MP4 Video (Placeholder)</h4>
-                        </div>
-                        <div className="p-4 border rounded-md bg-card shadow-md">
-                            <video controls src={mp4VideoUrl} className="w-full rounded-md aspect-video" playsInline>
-                            Your browser does not support the video tag.
-                            <a href={mp4VideoUrl} download target="_blank" rel="noopener noreferrer">Download Video</a>
-                            </video>
-                            <p className="text-sm text-muted-foreground mt-2">This is currently a placeholder video. You'll need to implement the actual MP4 generation logic in <code>/api/generate-video</code>.</p>
-                        </div>
-                    </CardContent>
-                )}
-            </Card>
-
-            <Card className="shadow-lg">
-                <CardHeader>
-                    <div className="flex items-center gap-3">
-                        <Film className="h-7 w-7 text-primary"/>
-                        <CardTitle className="text-xl font-headline">Master Prompt for Video Generation</CardTitle>
-                    </div>
-                    <CardDescription>Copy this prompt and paste it into an external AI video tool like Pika Labs, D-ID, Kling, or DeepMotion to generate your final video.</CardDescription>
-                </CardHeader>
-                <CardContent>
-                    <div className="relative">
-                        <Textarea 
-                            readOnly 
-                            className="w-full h-64 text-sm bg-muted/30 pr-12" 
-                            value={masterVideoPrompt}
-                        />
-                        <Button
-                            type="button"
-                            variant="ghost"
-                            size="icon"
-                            className="absolute top-2 right-2"
-                            onClick={() => handleCopyToClipboard(masterVideoPrompt)}
-                            aria-label="Copy to clipboard"
-                        >
-                            <ClipboardCopy className="h-5 w-5" />
-                        </Button>
-                    </div>
-                </CardContent>
-            </Card>
-
-            <Card className="shadow-lg">
-                <CardHeader>
-                    <div className="flex items-center gap-3">
-                        <BotMessageSquare className="h-7 w-7 text-primary"/>
-                        <CardTitle className="text-xl font-headline">Modify Your Script</CardTitle>
-                    </div>
-                    <CardDescription>Request changes to the script above, like in a chat.</CardDescription>
-                </CardHeader>
-                <form onSubmit={handleModifyScript}>
-                    <CardContent>
-                        <div className="relative">
-                            <Textarea 
-                                placeholder="e.g., 'Make the explanation simpler' or 'Add a friendly robot character named Sparky'"
-                                value={modificationPrompt}
-                                onChange={(e) => setModificationPrompt(e.target.value)}
-                                className="pr-20"
-                                disabled={isLoading}
-                            />
-                            <Button 
-                                type="submit" 
-                                size="sm" 
-                                className="absolute right-2.5 top-1/2 -translate-y-1/2"
-                                disabled={isLoading || !modificationPrompt.trim()}
-                            >
-                                {isModifyingScript ? <Loader2 className="h-4 w-4 animate-spin"/> : <Wand2 className="h-4 w-4" />}
-                                <span className="ml-2 hidden sm:inline">Modify</span>
-                            </Button>
-                        </div>
-                    </CardContent>
-                </form>
-            </Card>
-
-        </div>
+      {mp4VideoUrl && !isLoading && (
+        <Card className="mt-8 shadow-lg">
+            <CardHeader>
+                <div className="flex items-center gap-3">
+                    <Film className="h-8 w-8 text-primary" />
+                    <CardTitle className="text-3xl">Your AnimEd Video is Ready!</CardTitle>
+                </div>
+                <CardDescription>Enjoy your generated video. You can download it using the player controls.</CardDescription>
+            </CardHeader>
+            <CardContent>
+                <div className="p-4 border rounded-md bg-card shadow-md">
+                    <video controls src={mp4VideoUrl} className="w-full rounded-md aspect-video" playsInline>
+                        Your browser does not support the video tag.
+                        <a href={mp4VideoUrl} download target="_blank" rel="noopener noreferrer">Download Video</a>
+                    </video>
+                    <p className="text-sm text-muted-foreground mt-2">This is currently a placeholder video. The actual MP4 generation logic would be implemented in <code>/api/generate-video</code>.</p>
+                </div>
+            </CardContent>
+        </Card>
       )}
     </>
   );
