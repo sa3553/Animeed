@@ -70,32 +70,33 @@ const generateVoiceOverFlow = ai.defineFlow(
             voiceConfig: { prebuiltVoiceConfig: { voiceName: PREBUILT_VOICES[0] } },
         };
     } else {
-        // Handle multi-speaker: Dynamically assign a unique voice and speaker tag to each character.
+        // Handle multi-speaker: The API requires exactly 2 voices for this mode.
+        // We map the first character to Speaker1, second to Speaker2, and alternate for any additional characters.
         const voiceMap = new Map<string, string>();
-        const speakerVoiceConfigs = characterNames.slice(0, PREBUILT_VOICES.length).map((name, index) => {
-            const speakerTag = `Speaker${index + 1}`;
-            voiceMap.set(name, speakerTag);
-            return {
-                speaker: speakerTag,
-                voiceConfig: { prebuiltVoiceConfig: { voiceName: PREBUILT_VOICES[index] } },
-            };
-        });
-
-        // If there are more characters than voices, map remaining characters to the last voice.
-        if (characterNames.length > PREBUILT_VOICES.length) {
-            const lastSpeakerTag = `Speaker${PREBUILT_VOICES.length}`;
-            for (let i = PREBUILT_VOICES.length; i < characterNames.length; i++) {
-                voiceMap.set(characterNames[i], lastSpeakerTag);
+        
+        const speakerVoiceConfigs = [
+            {
+                speaker: 'Speaker1',
+                voiceConfig: { prebuiltVoiceConfig: { voiceName: PREBUILT_VOICES[0] } },
+            },
+            {
+                speaker: 'Speaker2',
+                voiceConfig: { prebuiltVoiceConfig: { voiceName: PREBUILT_VOICES[1] } },
             }
-        }
+        ];
+
+        // Map each unique character name to either Speaker1 or Speaker2.
+        characterNames.forEach((name, index) => {
+            const speakerTag = `Speaker${(index % 2) + 1}`; // e.g. index 0 -> Speaker1, index 1 -> Speaker2, index 2 -> Speaker1
+            voiceMap.set(name, speakerTag);
+        });
 
         ttsPrompt = dialogueLines
             .map(dialogue => {
                 const speakerTag = voiceMap.get(dialogue.characterName);
                 if (!speakerTag) {
-                    // Fallback for safety, though this should not happen with the logic above.
-                    console.warn(`Could not find speaker tag for character: ${dialogue.characterName}`);
-                    return dialogue.line;
+                    console.warn(`Could not find speaker tag for character: ${dialogue.characterName}. Defaulting to Speaker1.`);
+                    return `Speaker1: ${dialogue.line}`;
                 }
                 return `${speakerTag}: ${dialogue.line}`;
             })
