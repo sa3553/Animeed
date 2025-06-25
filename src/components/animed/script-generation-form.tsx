@@ -13,7 +13,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { useToast } from '@/hooks/use-toast';
-import { generateEducationalScript, type GenerateEducationalScriptOutput, type Scene } from '@/ai/flows/generate-educational-script';
+import { generateEducationalScript, type GenerateEducationalScriptOutput, type Scene, type DialogueLine } from '@/ai/flows/generate-educational-script';
 import { generateVoiceOver } from '@/ai/flows/generate-voice-over-flow';
 import { generateSceneImage } from '@/ai/flows/generate-scene-image-flow';
 import { Loader2, PencilLine, Volume2, Image as ImageIcon, Film, CheckCircle, Video, Upload, Camera, FileUp, XCircle, Wand2, BotMessageSquare, FileText, ClipboardCopy } from 'lucide-react';
@@ -205,23 +205,29 @@ export function ScriptGenerationForm({ selectedLanguage }: ScriptGenerationFormP
     }
     setIsGeneratingAudio(true);
     setAudioUrl(null);
-    const fullScriptText = constructFullTextFromScenes(scenes);
+    const allDialogueLines = scenes.flatMap(scene => scene.dialogueAndNarratorLines);
+
+    if (allDialogueLines.length === 0) {
+        toast({ title: "Audio Generation Skipped", description: "Script contains no dialogue or narration to speak.", variant: "default" });
+        setIsGeneratingAudio(false);
+        return;
+    }
 
     try {
       const voiceResult = await generateVoiceOver({ 
-        scriptText: fullScriptText,
+        dialogueLines: allDialogueLines,
         languageCode: selectedLanguage 
       });
       setAudioUrl(voiceResult.audioDataUri);
       toast({
         title: "Voice Generated!",
-        description: `${voiceResult.progress} (Language: ${selectedLanguage.toUpperCase()})`,
+        description: `${voiceResult.progress}`,
       });
     } catch (error) {
       console.error("Error generating voice-over:", error);
       toast({
         title: "Voice Generation Error",
-        description: "Failed to generate voice-over. Please try again.",
+        description: (error as Error).message || "Failed to generate voice-over.",
         variant: "destructive",
       });
     } finally {
@@ -730,7 +736,7 @@ export function ScriptGenerationForm({ selectedLanguage }: ScriptGenerationFormP
                         <Film className="h-7 w-7 text-primary"/>
                         <CardTitle className="text-xl font-headline">Master Prompt for Video Generation</CardTitle>
                     </div>
-                    <CardDescription>Copy this prompt and paste it into an external AI video tool like Pika Labs, D-ID, or Kling to generate your final video.</CardDescription>
+                    <CardDescription>Copy this prompt and paste it into an external AI video tool like Pika Labs, D-ID, Kling, or DeepMotion to generate your final video.</CardDescription>
                 </CardHeader>
                 <CardContent>
                     <div className="relative">
