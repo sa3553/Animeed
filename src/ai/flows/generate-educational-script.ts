@@ -48,7 +48,7 @@ export type CharacterAction = z.infer<typeof CharacterActionSchema>;
 const SceneSchema = z.object({
   sceneNumber: z.number().describe('Sequential number of the scene.'),
   title: z.string().describe('A short, catchy title for this scene (in the specified languageCode).'),
-  durationInSeconds: z.number().describe('The estimated duration of this scene in seconds. The sum of all scene durations MUST be between 300 (5 minutes) and 600 (10 minutes).'),
+  durationInSeconds: z.number().describe('The estimated duration of this scene in seconds. The total duration of all scenes should ideally be between 300-600 seconds, but can be longer if the source content is extensive.'),
   settingDescription: z.string().describe('Vivid description of the scene\'s setting (location, time, atmosphere) (in the specified languageCode).'),
   charactersInScene: z.array(CharacterActionSchema).describe('Characters present in the scene and their key actions or expressions (descriptions in specified languageCode). If no specific characters, this can be empty.'),
   dialogueAndNarratorLines: z.array(DialogueLineSchema).describe('Chronological list of dialogues and narrator lines for this scene (in the specified languageCode).'),
@@ -58,7 +58,7 @@ export type Scene = z.infer<typeof SceneSchema>;
 
 const GenerateEducationalScriptOutputSchema = z.object({
   storyTitle: z.string().describe('An overall title for the educational story/video (in the specified languageCode).'),
-  scenes: z.array(SceneSchema).describe('An array of scenes that make up the script. The total duration of all scenes combined must be between 300 and 600 seconds.'),
+  scenes: z.array(SceneSchema).describe('An array of scenes that make up the script. The total duration should be appropriate for the content, ideally between 300 and 600 seconds.'),
   progress: z.string().describe('Progress summary of the script generation.'),
 });
 export type GenerateEducationalScriptOutput = z.infer<
@@ -75,7 +75,7 @@ const generateEducationalScriptPrompt = ai.definePrompt({
   name: 'generateEducationalScriptPrompt',
   input: {schema: GenerateEducationalScriptInputSchema},
   output: {schema: GenerateEducationalScriptOutputSchema},
-  prompt: `You are an AI scriptwriter specializing in creating educational content for children. Your primary goal is to make learning FUN, INTUITIVE, and MEMORABLE by explaining complex topics in the simplest way possible, as if explaining to a curious 8-year-old. The output should be an engaging animated video script. The final video MUST be between 5 and 10 minutes long (300-600 seconds).
+  prompt: `You are an AI scriptwriter specializing in creating educational content for children. Your primary goal is to make learning FUN, INTUITIVE, and MEMORABLE by explaining complex topics in the simplest way possible, as if explaining to a curious 8-year-old. The output should be an engaging animated video script. The final video should ideally be between 5 and 10 minutes long (300-600 seconds), but you can create a longer video if the user's provided script or answer text is extensive and requires more time to cover properly.
 
 The user will provide the following context. You MUST use this information to generate the script.
 - Preferred Story Style: {{{style}}} (e.g., Pushpa, Baahubali, Sci-fi, Anime, Mythological)
@@ -83,7 +83,7 @@ The user will provide the following context. You MUST use this information to ge
 
 {{#if modificationRequest}}
 Your task: Take the provided 'existingScriptJson' and modify it based on the user's request: """{{{modificationRequest}}}""".
-Adhere to the original style '{{{style}}}' and language '{{{languageCode}}}'. The core educational content should be preserved but refined as requested. Re-generate the entire script structure with the changes incorporated. Do NOT just output the changes, output the full new script in the required JSON format. Ensure the total duration of the modified script is between 300 and 600 seconds.
+Adhere to the original style '{{{style}}}' and language '{{{languageCode}}}'. The core educational content should be preserved but refined as requested. Re-generate the entire script structure with the changes incorporated. Do NOT just output the changes, output the full new script in the required JSON format. Ensure the total duration of the modified script is appropriate for the content, ideally between 300 and 600 seconds, but can be longer if needed to accommodate the user's modification request.
 Existing script to modify:
 {{{existingScriptJson}}}
 {{else}}
@@ -94,11 +94,11 @@ The user has provided the following inputs. Adapt your process accordingly to ge
 {{/if}}
 {{#if userProvidedScript}}
 - User-Provided Script: """{{{userProvidedScript}}}"""
-  Your task: Take this script and refine it. Ensure it's child-friendly, fits the selected {{{style}}}, is structured into scenes (if not already), and generate appropriate image prompts and scene durations.
+  Your task: Take this script and refine it. Ensure it's child-friendly, fits the selected {{{style}}}, is structured into scenes (if not already), and generate appropriate image prompts and scene durations. Prioritize covering the provided script content fully.
 {{/if}}
 {{#if userProvidedAnswerText}}
 - User-Provided Answer Text: """{{{userProvidedAnswerText}}}"""
-  Your task: Dramatize this answer. Turn the factual text into a captivating story-driven script with characters, dialogue, scenes, and scene durations that fit the {{{style}}}.
+  Your task: Dramatize this answer. Turn the factual text into a captivating story-driven script with characters, dialogue, scenes, and scene durations that fit the {{{style}}}. Prioritize covering the provided answer content fully.
 {{/if}}
 {{#if imageDataUri}}
 - User's Image Input: {{media url=imageDataUri}}
@@ -127,7 +127,7 @@ Language Instructions:
 For EACH scene, you must provide the following fields.
 1.  'sceneNumber': A sequential number for the scene.
 2.  'title': A short, catchy title for the scene (in '{{{languageCode}}}').
-3.  'durationInSeconds': An estimated duration for this scene in seconds. The amount of dialogue and action in the scene should be appropriate for this duration. **The SUM of all scene durations MUST be between 300 (5 minutes) and 600 (10 minutes).** This is a critical requirement.
+3.  'durationInSeconds': An estimated duration for this scene in seconds. The amount of dialogue and action in the scene should be appropriate for this duration. **The SUM of all scene durations should ideally be between 300 (5 minutes) and 600 (10 minutes).** However, if adapting a long user-provided script or answer, you should prioritize covering the content adequately over this time limit.
 4.  'settingDescription': A vivid description of the scene's setting (in '{{{languageCode}}}').
 5.  'charactersInScene': An array of objects, describing characters and their actions (in '{{{languageCode}}}').
 6.  'dialogueAndNarratorLines': An array of dialogue objects. Dialogue must be simple, clear, and reflect the character voices of {{{style}}} (in '{{{languageCode}}}').
