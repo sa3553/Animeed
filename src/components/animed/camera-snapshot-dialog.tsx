@@ -123,5 +123,3 @@ export function CameraSnapshotDialog({ open, onOpenChange, onSnapshot }: CameraS
     </Dialog>
   );
 }
-
-    

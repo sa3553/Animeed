@@ -468,7 +468,7 @@ export function ScriptGenerationForm({ selectedLanguage }: ScriptGenerationFormP
             <Card className="shadow-lg">
                 <CardHeader>
                     <h3 className="text-2xl font-semibold font-headline">{scriptOutput.storyTitle || "Generated Story"}</h3>
-                    <p className="text-sm text-muted-foreground italic">{scriptOutput.progress} (Language: {selectedLanguage.toUpperCase()})</p>
+                    <p className="text-sm text-muted-foreground italic">{scriptOutput.progress} (Language: ${selectedLanguage.toUpperCase()})</p>
                 </CardHeader>
 
                 {audioUrl && (
@@ -557,5 +557,3 @@ export function ScriptGenerationForm({ selectedLanguage }: ScriptGenerationFormP
     </>
   );
 }
-
-    
