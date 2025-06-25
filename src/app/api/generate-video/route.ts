@@ -9,7 +9,7 @@ const SCENE_DURATION_SECONDS = 7;
 
 export async function POST(request: NextRequest) {
   try {
-    const apiKey = process.env.CREATOMATE_API_KEY;
+    const apiKey = process.env.NEXT_PUBLIC_CREATOMATE_API_KEY;
     if (!apiKey) {
       throw new Error('CREATOMATE_API_KEY is not set in the environment variables.');
     }
@@ -23,65 +23,74 @@ export async function POST(request: NextRequest) {
 
     const client = new Creatomate.Client(apiKey);
 
-    const videoDuration = scenes.length * SCENE_DURATION_SECONDS;
+    const videoDuration = (scenes.length + 1) * SCENE_DURATION_SECONDS;
 
+    // Build the element list for the video timeline
+    const elements: (Creatomate.Image | Creatomate.Audio | Creatomate.Text | Creatomate.Rectangle)[] = [
+      // Full audio track
+      new Creatomate.Audio({
+        source: audioDataUri,
+        duration: videoDuration,
+      }),
+
+      // Title Card: Background Image (Track 1)
+      new Creatomate.Image({
+        track: 1,
+        time: 0,
+        duration: SCENE_DURATION_SECONDS,
+        source: scenes[0].imageDataUri,
+      }),
+      // Title Card: Darkening Overlay (Track 2)
+      new Creatomate.Rectangle({
+        track: 2,
+        time: 0,
+        duration: SCENE_DURATION_SECONDS,
+        width: '100%',
+        height: '100%',
+        fillColor: 'rgba(0,0,0,0.6)',
+      }),
+      // Title Card: Text (Track 3)
+      new Creatomate.Text({
+        track: 3,
+        time: 0,
+        duration: SCENE_DURATION_SECONDS,
+        text: storyTitle,
+        fontFamily: 'Poppins',
+        fontWeight: '700',
+        y: '50%',
+        width: '90%',
+        x: '50%',
+        height: '80%',
+        xAlignment: '50%',
+        yAlignment: '50%',
+        fillColor: '#ffffff',
+      }),
+    ];
+
+    // Add subsequent scene images to the main image track (Track 1)
+    scenes.forEach((scene, index) => {
+      elements.push(new Creatomate.Image({
+        track: 1,
+        time: (index + 1) * SCENE_DURATION_SECONDS,
+        duration: SCENE_DURATION_SECONDS,
+        source: scene.imageDataUri,
+        // Simple zoom-in animation for engagement
+        animations: [
+          new Creatomate.Scale({
+            startScale: '100%',
+            endScale: '110%',
+            easing: 'linear',
+          }),
+        ],
+      }));
+    });
+    
     const source = new Creatomate.Source({
       outputFormat: 'mp4',
       width: 1080,
       height: 1920, // Vertical video format
       duration: videoDuration,
-      elements: [
-        // Add full audio track
-        new Creatomate.Audio({
-          source: audioDataUri,
-          duration: videoDuration,
-        }),
-        // Add title card
-        new Creatomate.Composition({
-            duration: SCENE_DURATION_SECONDS,
-            elements: [
-                new Creatomate.Text({
-                    text: storyTitle,
-                    fontFamily: 'Poppins',
-                    fontWeight: '700',
-                    y: '50%',
-                    width: '90%',
-                    x: '50%',
-                    height: '80%',
-                    xAlignment: '50%',
-                    yAlignment: '50%',
-                    fillColor: '#ffffff',
-                }),
-                 new Creatomate.Rectangle({
-                    width: '100%',
-                    height: '100%',
-                    fillColor: 'rgba(0,0,0,0.6)',
-                }),
-                new Creatomate.Image({
-                    source: scenes[0].imageDataUri, // Use first image as background
-                    width: '100%',
-                    height: '100%',
-                }),
-            ]
-        }),
-        // Add scenes
-        ...scenes.map((scene, index) => {
-          return new Creatomate.Image({
-            track: 2,
-            time: (index + 1) * SCENE_DURATION_SECONDS,
-            duration: SCENE_DURATION_SECONDS,
-            source: scene.imageDataUri,
-            // Simple zoom-in animation for engagement
-            animations: [
-              new Creatomate.Scale({
-                startScale: '100%',
-                endScale: '110%',
-                easing: 'linear',
-              }),
-            ],
-          });
-        }),
-      ],
+      elements: elements,
     });
 
     const renders = await client.render({ source });

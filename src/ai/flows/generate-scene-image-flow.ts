@@ -37,12 +37,10 @@ const generateSceneImageFlow = ai.defineFlow(
   async (input) => {
     try {
       const {media} = await ai.generate({
-        model: 'googleai/gemini-2.0-flash-exp', // Crucial: Specific model for image generation
+        model: 'googleai/gemini-2.0-flash-preview-image-generation',
         prompt: input.imagePrompt,
         config: {
           responseModalities: ['IMAGE', 'TEXT'], // Must request both for this model
-          // Optional: Adjust safety settings if needed, though defaults are generally fine.
-          // safetySettings: [ { category: 'HARM_CATEGORY_SEXUALLY_EXPLICIT', threshold: 'BLOCK_NONE',}, ],
         },
       });
 
@@ -50,7 +48,7 @@ const generateSceneImageFlow = ai.defineFlow(
         // Fallback placeholder if image generation somehow fails or returns no URL
         console.warn('Image generation did not return a valid media URL. Using placeholder.');
         return {
-          imageDataUri: 'https://placehold.co/600x400.png?text=Image+Error',
+          imageDataUri: 'https://placehold.co/1080x1920.png?text=Image+Error',
           feedback: 'Image generation failed to produce a valid image, placeholder used.',
         };
       }
@@ -63,7 +61,7 @@ const generateSceneImageFlow = ai.defineFlow(
       console.error("Error generating scene image:", error);
       // Return a placeholder in case of an error
       return {
-        imageDataUri: 'https://placehold.co/600x400.png?text=Generation+Failed',
+        imageDataUri: 'https://placehold.co/1080x1920.png?text=Generation+Failed',
         feedback: 'Error during image generation, placeholder used.',
       };
     }
