@@ -9,7 +9,7 @@ const TITLE_CARD_DURATION_SECONDS = 7;
 
 export async function POST(request: NextRequest) {
   try {
-    const apiKey = process.env.NEXT_PUBLIC_CREATOMATE_API_KEY;
+    const apiKey = process.env.CREATOMATE_API_KEY;
     if (!apiKey) {
       throw new Error('CREATOMATE_API_KEY is not set in the environment variables.');
     }
