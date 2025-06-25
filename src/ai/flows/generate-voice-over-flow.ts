@@ -2,6 +2,7 @@
 'use server';
 /**
  * @fileOverview An AI agent that generates multi-speaker voice-over from structured dialogue.
+ * It dynamically switches between single-speaker and multi-speaker TTS based on the script.
  *
  * - generateVoiceOver - A function that handles the voice-over generation process.
  * - GenerateVoiceOverInput - The input type for the generateVoiceOver function.
@@ -71,33 +72,48 @@ const generateVoiceOverFlow = ai.defineFlow(
         throw new Error("No dialogue lines provided for voice-over generation.");
     }
 
-    // 1. Assign a unique voice to each character
     const characterNames = Array.from(new Set(dialogueLines.map(d => d.characterName)));
-    const voiceMap = new Map<string, string>();
-    const speakerVoiceConfigs = characterNames.map((name, index) => {
-        const voiceName = PREBUILT_VOICES[index % PREBUILT_VOICES.length];
-        voiceMap.set(name, name.replace(/[^a-zA-Z0-9]/g, '')); // Use a sanitized name for the speaker tag
-        return {
-            speaker: voiceMap.get(name)!,
-            voiceConfig: { prebuiltVoiceConfig: { voiceName } },
+    let ttsPrompt: string;
+    // Using 'any' to accommodate both single and multi-speaker config structures
+    let speechConfig: any; 
+
+    if (characterNames.length <= 1) {
+        // Handle single speaker: Use a simpler config and prompt format.
+        ttsPrompt = dialogueLines.map(dialogue => dialogue.line).join('\n');
+        speechConfig = {
+            voiceConfig: { prebuiltVoiceConfig: { voiceName: PREBUILT_VOICES[0] } },
         };
-    });
+    } else {
+        // Handle multi-speaker: Assign voices and format the prompt with speaker tags.
+        const voiceMap = new Map<string, string>();
+        const speakerVoiceConfigs = characterNames.map((name, index) => {
+            const voiceName = PREBUILT_VOICES[index % PREBUILT_VOICES.length];
+            // Sanitize name for the speaker tag, providing a fallback for non-alphanumeric names.
+            const speakerTag = name.replace(/[^a-zA-Z0-9]/g, '') || `Speaker${index}`;
+            voiceMap.set(name, speakerTag);
+            return {
+                speaker: speakerTag,
+                voiceConfig: { prebuiltVoiceConfig: { voiceName } },
+            };
+        });
 
-    // 2. Format the script for multi-speaker TTS
-    const ttsPrompt = dialogueLines
-        .map(dialogue => `${voiceMap.get(dialogue.characterName)}: ${dialogue.line}`)
-        .join('\n');
+        ttsPrompt = dialogueLines
+            .map(dialogue => `${voiceMap.get(dialogue.characterName)}: ${dialogue.line}`)
+            .join('\n');
+        
+        speechConfig = {
+            multiSpeakerVoiceConfig: { speakerVoiceConfigs },
+        };
+    }
 
-    // 3. Call the Gemini TTS model
+    // Call the Gemini TTS model with the dynamically created config.
     const { media } = await ai.generate({
         model: googleAI.model('gemini-2.5-flash-preview-tts'),
         config: {
             responseModalities: ['AUDIO'],
-            speechConfig: {
-                multiSpeakerVoiceConfig: { speakerVoiceConfigs },
-                // Note: Gemini TTS models may not support all language codes.
-                // The 'languageCode' from the input is noted, but the API may default to English if the code is unsupported.
-            },
+            speechConfig,
+            // Note: Gemini TTS models may not support all language codes.
+            // The 'languageCode' from the input is noted, but the API may default to English if the code is unsupported.
         },
         prompt: ttsPrompt,
     });
@@ -106,7 +122,7 @@ const generateVoiceOverFlow = ai.defineFlow(
       throw new Error('TTS generation failed: no media was returned.');
     }
 
-    // 4. Convert the returned PCM audio data to WAV format
+    // Convert the returned PCM audio data to WAV format
     const audioBuffer = Buffer.from(
       media.url.substring(media.url.indexOf(',') + 1),
       'base64'
