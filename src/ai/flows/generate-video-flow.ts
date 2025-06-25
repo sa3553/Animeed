@@ -196,8 +196,9 @@ const generateVideoFlow = ai.defineFlow(
               fillColor: '#ffffff',
               background: new Creatomate.Rectangle({
                 fillColor: 'rgba(0,0,0,0.6)',
-                xPadding: '200%',
-                yPadding: '150%',
+                xPadding: '20px',
+                yPadding: '10px',
+                borderRadius: '6px'
               }),
             }));
           });
