@@ -172,10 +172,11 @@ const generateVideoFlow = ai.defineFlow(
       let sceneStartTimeForSubtitles = TITLE_CARD_DURATION_SECONDS;
       scenesWithImageUris.forEach((scene, sceneIndex) => {
         const sceneDuration = sceneDurations[sceneIndex];
-        const dialogueLinesInScene = scene.dialogueAndNarratorLines;
-        if (dialogueLinesInScene.length > 0) {
-          const timePerLine = sceneDuration / dialogueLinesInScene.length;
-          dialogueLinesInScene.forEach((dialogue, lineIndex) => {
+        const validDialogueLines = scene.dialogueAndNarratorLines.filter(d => d.line && d.line.trim() !== '');
+
+        if (validDialogueLines.length > 0) {
+          const timePerLine = sceneDuration / validDialogueLines.length;
+          validDialogueLines.forEach((dialogue, lineIndex) => {
             const subtitleText = dialogue.characterName === 'Narrator' 
               ? dialogue.line 
               : `${dialogue.characterName}: ${dialogue.line}`;
@@ -196,9 +197,6 @@ const generateVideoFlow = ai.defineFlow(
               fillColor: '#ffffff',
               background: new Creatomate.Rectangle({
                 fillColor: 'rgba(0,0,0,0.6)',
-                xPadding: '20px',
-                yPadding: '10px',
-                borderRadius: '6px'
               }),
             }));
           });
