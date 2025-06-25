@@ -84,18 +84,27 @@ const generateVoiceOverFlow = ai.defineFlow(
             voiceConfig: { prebuiltVoiceConfig: { voiceName: PREBUILT_VOICES[0] } },
         };
     } else {
-        // Handle multi-speaker: Assign voices and format the prompt with speaker tags.
+        // Handle multi-speaker: The API requires exactly 2 voices.
+        // We will map the first character to Speaker1, and all subsequent characters to Speaker2.
         const voiceMap = new Map<string, string>();
-        const speakerVoiceConfigs = characterNames.map((name, index) => {
-            const voiceName = PREBUILT_VOICES[index % PREBUILT_VOICES.length];
-            // Sanitize name for the speaker tag, providing a fallback for non-alphanumeric names.
-            const speakerTag = name.replace(/[^a-zA-Z0-9]/g, '') || `Speaker${index}`;
-            voiceMap.set(name, speakerTag);
-            return {
-                speaker: speakerTag,
-                voiceConfig: { prebuiltVoiceConfig: { voiceName } },
-            };
-        });
+        
+        // Assign first character to Speaker1
+        voiceMap.set(characterNames[0], 'Speaker1');
+        // Assign all other characters to Speaker2
+        for (let i = 1; i < characterNames.length; i++) {
+            voiceMap.set(characterNames[i], 'Speaker2');
+        }
+
+        const speakerVoiceConfigs = [
+            {
+                speaker: 'Speaker1',
+                voiceConfig: { prebuiltVoiceConfig: { voiceName: PREBUILT_VOICES[0] } },
+            },
+            {
+                speaker: 'Speaker2',
+                voiceConfig: { prebuiltVoiceConfig: { voiceName: PREBUILT_VOICES[1] } },
+            }
+        ];
 
         ttsPrompt = dialogueLines
             .map(dialogue => `${voiceMap.get(dialogue.characterName)}: ${dialogue.line}`)
