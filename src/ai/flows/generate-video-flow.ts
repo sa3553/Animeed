@@ -1,0 +1,159 @@
+
+'use server';
+/**
+ * @fileOverview An AI agent that orchestrates the entire video generation process.
+ *
+ * - generateVideo - The main orchestration function.
+ */
+
+import {ai} from '@/ai/genkit';
+import Creatomate from 'creatomate';
+
+import {generateEducationalScript} from './generate-educational-script';
+import {generateSceneImage} from './generate-scene-image-flow';
+import {generateVoiceOver} from './generate-voice-over-flow';
+import {
+  GenerateEducationalScriptInputSchema,
+  GenerateVideoOutputSchema,
+  type GenerateVideoInput,
+  type GenerateVideoOutput,
+  type Scene,
+} from '@/ai/schemas';
+
+interface SceneWithImage extends Scene {
+  imageDataUri?: string;
+}
+
+const TITLE_CARD_DURATION_SECONDS = 7;
+
+export async function generateVideo(
+  input: GenerateVideoInput
+): Promise<GenerateVideoOutput> {
+  return generateVideoFlow(input);
+}
+
+const generateVideoFlow = ai.defineFlow(
+  {
+    name: 'generateVideoFlow',
+    inputSchema: GenerateEducationalScriptInputSchema,
+    outputSchema: GenerateVideoOutputSchema,
+  },
+  async (input) => {
+    // Step 1: Generate Script
+    console.log('Generating script...');
+    const scriptResult = await generateEducationalScript(input);
+    if (!scriptResult || !scriptResult.scenes || scriptResult.scenes.length === 0) {
+      throw new Error('Script generation failed or produced no scenes.');
+    }
+
+    // Step 2: Generate Images
+    console.log(`Generating ${scriptResult.scenes.length} scene images...`);
+    const scenesWithImages: SceneWithImage[] = await Promise.all(
+      scriptResult.scenes.map(async (scene) => {
+        try {
+          const imageResult = await generateSceneImage({ imagePrompt: scene.imagePrompt });
+          return { ...scene, imageDataUri: imageResult.imageDataUri };
+        } catch (e) {
+          console.error(`Failed to generate image for scene ${scene.sceneNumber}`, e);
+          return { ...scene, imageDataUri: 'https://placehold.co/1080x1920.png?text=Error' };
+        }
+      })
+    );
+
+    // Step 3: Generate Audio
+    console.log('Generating voice-over...');
+    const allDialogueLines = scenesWithImages.flatMap(scene => scene.dialogueAndNarratorLines);
+    if (allDialogueLines.length === 0) {
+      throw new Error('Cannot generate a video without any dialogue or narration.');
+    }
+    const voiceResult = await generateVoiceOver({
+      dialogueLines: allDialogueLines,
+      languageCode: input.languageCode,
+    });
+
+    // Step 4: Assemble and Render Video with Creatomate
+    console.log('Assembling and rendering video...');
+    const apiKey = process.env.CREATOMATE_API_KEY;
+    if (!apiKey) {
+      throw new Error('CREATOMATE_API_KEY is not set in the environment variables.');
+    }
+    const client = new Creatomate.Client(apiKey);
+    
+    const elements: (Creatomate.Image | Creatomate.Audio | Creatomate.Text | Creatomate.Rectangle)[] = [
+      new Creatomate.Audio({
+        source: voiceResult.audioDataUri,
+      }),
+    ];
+
+    let currentTime = TITLE_CARD_DURATION_SECONDS;
+    scenesWithImages.forEach((scene) => {
+        const duration = typeof scene.durationInSeconds === 'number' && scene.durationInSeconds > 0 ? scene.durationInSeconds : 5;
+        elements.push(new Creatomate.Image({
+            track: 1,
+            time: currentTime,
+            duration: duration,
+            source: scene.imageDataUri || 'https://placehold.co/1080x1920.png?text=Missing+Image',
+            animations: [
+              new Creatomate.Scale({
+                startScale: '100%',
+                endScale: '110%',
+                easing: 'linear',
+              }),
+            ],
+        }));
+        currentTime += duration;
+    });
+
+    elements.push(new Creatomate.Image({
+        track: 2,
+        time: 0,
+        duration: TITLE_CARD_DURATION_SECONDS,
+        source: scenesWithImages[0]?.imageDataUri || 'https://placehold.co/1080x1920.png?text=Title+Background',
+    }));
+    
+    elements.push(new Creatomate.Rectangle({
+        track: 3,
+        time: 0,
+        duration: TITLE_CARD_DURATION_SECONDS,
+        width: '100%',
+        height: '100%',
+        fillColor: 'rgba(0,0,0,0.6)',
+    }));
+
+    elements.push(new Creatomate.Text({
+        track: 4,
+        time: 0,
+        duration: TITLE_CARD_DURATION_SECONDS,
+        text: scriptResult.storyTitle || "My Awesome Video",
+        fontFamily: 'Poppins',
+        fontWeight: '700',
+        y: '50%',
+        width: '90%',
+        x: '50%',
+        height: '80%',
+        xAlignment: '50%',
+        yAlignment: '50%',
+        fillColor: '#ffffff',
+    }));
+    
+    const finalDuration = TITLE_CARD_DURATION_SECONDS + scenesWithImages.reduce((total, scene) => {
+        const duration = typeof scene.durationInSeconds === 'number' && scene.durationInSeconds > 0 ? scene.durationInSeconds : 5;
+        return total + duration;
+    }, 0);
+
+    const source = new Creatomate.Source({
+      outputFormat: 'mp4',
+      width: 1080,
+      height: 1920,
+      duration: finalDuration,
+      elements: elements,
+    });
+
+    const renders = await client.render({ source });
+
+    return {
+      renderId: renders[0].id,
+      message: 'Video rendering started successfully.',
+    };
+  }
+);

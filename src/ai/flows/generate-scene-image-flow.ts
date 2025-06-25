@@ -4,23 +4,15 @@
  * @fileOverview An AI agent that generates an image for a scene based on a prompt.
  *
  * - generateSceneImage - A function that handles scene image generation.
- * - GenerateSceneImageInput - The input type for the generateSceneImage function.
- * - GenerateSceneImageOutput - The return type for the generateSceneImage function.
  */
 
 import {ai} from '@/ai/genkit';
-import {z} from 'genkit';
-
-const GenerateSceneImageInputSchema = z.object({
-  imagePrompt: z.string().describe('A detailed prompt to guide the AI image generator.'),
-});
-export type GenerateSceneImageInput = z.infer<typeof GenerateSceneImageInputSchema>;
-
-const GenerateSceneImageOutputSchema = z.object({
-  imageDataUri: z.string().describe("The generated image as a data URI. Format: 'data:image/<format>;base64,<encoded_data>'."),
-  feedback: z.string().describe('Feedback message about the image generation process.'),
-});
-export type GenerateSceneImageOutput = z.infer<typeof GenerateSceneImageOutputSchema>;
+import {
+  GenerateSceneImageInputSchema,
+  GenerateSceneImageOutputSchema,
+  type GenerateSceneImageInput,
+  type GenerateSceneImageOutput,
+} from '@/ai/schemas';
 
 export async function generateSceneImage(
   input: GenerateSceneImageInput

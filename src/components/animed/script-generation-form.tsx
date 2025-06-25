@@ -13,9 +13,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { useToast } from '@/hooks/use-toast';
-import { generateEducationalScript, type Scene } from '@/ai/flows/generate-educational-script';
-import { generateVoiceOver } from '@/ai/flows/generate-voice-over-flow';
-import { generateSceneImage } from '@/ai/flows/generate-scene-image-flow';
+import { generateVideo } from '@/ai/flows/generate-video-flow';
 import { Loader2, PencilLine, Video, Upload, Camera, FileUp, XCircle, Film } from 'lucide-react';
 import { CameraSnapshotDialog } from '@/components/animed/camera-snapshot-dialog';
 import { Input } from '../ui/input';
@@ -63,10 +61,6 @@ const formSchema = z.object({
 
 type FormValues = z.infer<typeof formSchema>;
 
-interface SceneWithImage extends Scene {
-  imageDataUri?: string;
-}
-
 interface ScriptGenerationFormProps {
   selectedLanguage: string;
 }
@@ -107,7 +101,8 @@ export function ScriptGenerationForm({ selectedLanguage }: ScriptGenerationFormP
         try {
             const response = await fetch(`/api/get-video-status/${renderId}`);
             if (!response.ok) {
-                throw new Error('Failed to fetch video status');
+                const errorData = await response.json().catch(() => null);
+                throw new Error(errorData?.message || 'Failed to fetch video status');
             }
             const data = await response.json();
             
@@ -178,12 +173,11 @@ export function ScriptGenerationForm({ selectedLanguage }: ScriptGenerationFormP
     setMp4VideoUrl(null);
     setRenderId(null);
     setIsLoading(true);
-    setLoadingMessage('Starting generation...');
+    setLoadingMessage('Generating video, this may take a few minutes...');
 
     try {
-      // 1. Generate Script
-      setLoadingMessage('Step 1/4: Generating creative script...');
-      const scriptResult = await generateEducationalScript({
+      // Call the single, orchestrating flow
+      const result = await generateVideo({
         promptText: data.inputType === 'Question' ? data.promptText : undefined,
         userProvidedScript: data.inputType === 'Script' ? data.userProvidedScript : undefined,
         userProvidedAnswerText: data.inputType === 'Answer' ? data.userProvidedAnswerText : undefined,
@@ -192,59 +186,12 @@ export function ScriptGenerationForm({ selectedLanguage }: ScriptGenerationFormP
         languageCode: selectedLanguage,
       });
 
-      if (!scriptResult || !scriptResult.scenes || scriptResult.scenes.length === 0) {
-        throw new Error("Script generation failed or produced no scenes.");
-      }
-      toast({ title: "Script Generated!", description: "Moving to image generation..."});
-
-      // 2. Generate Images
-      setLoadingMessage(`Step 2/4: Generating ${scriptResult.scenes.length} scene images...`);
-      const scenesWithImages: SceneWithImage[] = await Promise.all(
-        scriptResult.scenes.map(async (scene) => {
-          try {
-            const imageResult = await generateSceneImage({ imagePrompt: scene.imagePrompt });
-            return { ...scene, imageDataUri: imageResult.imageDataUri };
-          } catch (e) {
-            console.error(`Failed to generate image for scene ${scene.sceneNumber}`, e);
-            return { ...scene, imageDataUri: 'https://placehold.co/1080x1920.png?text=Error' };
-          }
-        })
-      );
-      toast({ title: "All Images Generated!", description: "Proceeding to voice-over..."});
-
-      // 3. Generate Audio
-      setLoadingMessage('Step 3/4: Generating voice-over...');
-      const allDialogueLines = scenesWithImages.flatMap(scene => scene.dialogueAndNarratorLines);
-      if (allDialogueLines.length === 0) {
-        throw new Error("Cannot generate a video without any dialogue or narration.");
-      }
-      
-      const voiceResult = await generateVoiceOver({
-        dialogueLines: allDialogueLines,
-        languageCode: selectedLanguage,
-      });
-      toast({ title: "Voice-over Ready!", description: "Final step: assembling the video."});
-
-
-      // 4. Start Video Generation
-      setLoadingMessage('Step 4/4: Initializing video render...');
-      const response = await fetch('/api/generate-video', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          scenes: scenesWithImages,
-          audioDataUri: voiceResult.audioDataUri,
-          storyTitle: scriptResult.storyTitle
-        }),
-      });
-
-      if (!response.ok) {
-        const errorData = await response.json();
-        throw new Error(errorData.message || `Failed to start video render: ${response.statusText}`);
+      if (!result || !result.renderId) {
+        throw new Error('Failed to start video rendering process.');
       }
 
-      const videoResult = await response.json();
-      setRenderId(videoResult.renderId); // This will trigger the polling useEffect
+      setRenderId(result.renderId); // This will trigger the polling useEffect
+      toast({ title: "Video Generation Started!", description: "Your video is now being rendered. This may take a moment." });
 
     } catch (error) {
       console.error("Error during video generation pipeline:", error);

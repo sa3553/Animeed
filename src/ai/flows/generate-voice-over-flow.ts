@@ -2,34 +2,20 @@
 'use server';
 /**
  * @fileOverview An AI agent that generates multi-speaker voice-over from structured dialogue.
- * It dynamically switches between single-speaker and multi-speaker TTS based on the script.
  *
  * - generateVoiceOver - A function that handles the voice-over generation process.
- * - GenerateVoiceOverInput - The input type for the generateVoiceOver function.
- * - GenerateVoiceOverOutput - The return type for the generateVoiceOver function.
  */
 
 import {ai} from '@/ai/genkit';
 import {googleAI} from '@genkit-ai/googleai';
-import {z} from 'genkit';
 import wav from 'wav';
+import {
+  GenerateVoiceOverInputSchema,
+  GenerateVoiceOverOutputSchema,
+  type GenerateVoiceOverInput,
+  type GenerateVoiceOverOutput,
+} from '@/ai/schemas';
 
-const DialogueLineSchema = z.object({
-  characterName: z.string().describe('The name of the character speaking, or "Narrator".'),
-  line: z.string().describe('The dialogue line spoken by the character or narrator.'),
-});
-
-const GenerateVoiceOverInputSchema = z.object({
-  dialogueLines: z.array(DialogueLineSchema).describe('The structured dialogue lines to be converted to speech.'),
-  languageCode: z.string().describe('The ISO 639-1 code for the desired language of the voice-over (e.g., "en", "te").'),
-});
-export type GenerateVoiceOverInput = z.infer<typeof GenerateVoiceOverInputSchema>;
-
-const GenerateVoiceOverOutputSchema = z.object({
-  audioDataUri: z.string().describe("The generated audio as a data URI. Format: 'data:audio/wav;base64,<encoded_data>'."),
-  progress: z.string().describe('Progress summary of the voice-over generation.'),
-});
-export type GenerateVoiceOverOutput = z.infer<typeof GenerateVoiceOverOutputSchema>;
 
 export async function generateVoiceOver(
   input: GenerateVoiceOverInput
