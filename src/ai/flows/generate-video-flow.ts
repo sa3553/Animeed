@@ -77,7 +77,8 @@ const generateVideoFlow = ai.defineFlow(
           const imageUrl = await client.upload(buffer, { contentType });
           return { ...scene, imageUrl: imageUrl };
         } catch (e) {
-          console.error(`Failed to generate or upload image for scene ${scene.sceneNumber}`, e);
+          const errorMessage = e instanceof Error ? e.message : JSON.stringify(e);
+          console.error(`Failed to generate or upload image for scene ${scene.sceneNumber}. Error: ${errorMessage}`);
           // Use a direct placeholder URL instead of a data URI
           return { ...scene, imageUrl: 'https://placehold.co/1080x1920.png' };
         }
@@ -95,9 +96,17 @@ const generateVideoFlow = ai.defineFlow(
       languageCode: input.languageCode,
     });
     
-    const { buffer: audioBuffer, contentType: audioContentType } = dataUriToBuffer(voiceResult.audioDataUri);
-    const audioUrl = await client.upload(audioBuffer, { contentType: audioContentType });
-    console.log('Voice-over uploaded.');
+    let audioUrl: string;
+    try {
+      const { buffer: audioBuffer, contentType: audioContentType } = dataUriToBuffer(voiceResult.audioDataUri);
+      audioUrl = await client.upload(audioBuffer, { contentType: audioContentType });
+      console.log('Voice-over uploaded successfully.');
+    } catch (error) {
+        const errorMessage = error instanceof Error ? error.message : JSON.stringify(error);
+        console.error(`Critical error: Failed to upload the generated voice-over. Error: ${errorMessage}`);
+        throw new Error(`Failed to upload audio asset to video service. This is often due to a network or authentication issue. Please check your Creatomate API key and try again. Original error: ${errorMessage}`);
+    }
+
 
     // Step 4: Assemble and Render Video with Creatomate using URLs
     console.log('Assembling and rendering video with asset URLs...');
