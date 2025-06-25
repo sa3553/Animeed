@@ -730,7 +730,7 @@ export function ScriptGenerationForm({ selectedLanguage }: ScriptGenerationFormP
                         <Film className="h-7 w-7 text-primary"/>
                         <CardTitle className="text-xl font-headline">Master Prompt for Video Generation</CardTitle>
                     </div>
-                    <CardDescription>Copy this prompt and paste it into an external AI video tool like Kling to generate your final video.</CardDescription>
+                    <CardDescription>Copy this prompt and paste it into an external AI video tool like Pika Labs or Kling to generate your final video.</CardDescription>
                 </CardHeader>
                 <CardContent>
                     <div className="relative">
@@ -790,5 +790,3 @@ export function ScriptGenerationForm({ selectedLanguage }: ScriptGenerationFormP
     </>
   );
 }
-
-    
