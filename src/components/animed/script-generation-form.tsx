@@ -1,68 +1,29 @@
 
 "use client";
 
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useRef, useCallback, useEffect } from 'react';
 import Image from 'next/image';
 import { useForm, type SubmitHandler } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import * as z from 'zod';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
-import { Form, FormControl, FormDescription, FormField, FormItem, FormLabel, FormMessage } from '@/components/ui/form';
-import { Input } from '@/components/ui/input';
+import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from '@/components/ui/form';
 import { Textarea } from '@/components/ui/textarea';
-import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useToast } from '@/hooks/use-toast';
 import { generateEducationalScript, type GenerateEducationalScriptOutput, type Scene } from '@/ai/flows/generate-educational-script';
 import { generateVoiceOver } from '@/ai/flows/generate-voice-over-flow';
 import { generateSceneImage } from '@/ai/flows/generate-scene-image-flow';
-import { Loader2, PencilLine, Volume2, Image as ImageIcon, Film, CheckCircle, HelpCircle, FileText, MessageSquare, Video } from 'lucide-react';
+import { Loader2, PencilLine, Volume2, Image as ImageIcon, Film, CheckCircle, Video, Upload, Camera, FileUp, XCircle } from 'lucide-react';
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from '@/components/ui/accordion';
+import { CameraSnapshotDialog } from '@/components/animed/camera-snapshot-dialog';
 
 const storyStyles = ["Pushpa", "Baahubali", "Sci-fi", "Anime", "Mythological"] as const;
-const inputTypes = ["question", "script", "answer"] as const;
 
 const formSchema = z.object({
-  inputType: z.enum(inputTypes, { required_error: "Please select an input type."}),
-  question: z.string().max(200, { message: "Topic/Question must be at most 200 characters." }).optional(),
+  promptText: z.string().optional(),
   style: z.enum(storyStyles),
-  userScript: z.string().optional(),
-  userAnswer: z.string().optional(),
-}).superRefine((data, ctx) => {
-  if (data.inputType === 'question') {
-    if (!data.question || data.question.trim().length === 0) {
-       ctx.addIssue({
-        code: z.ZodIssueCode.custom,
-        message: "Topic/Question cannot be empty.",
-        path: ['question'],
-      });
-    } else if (data.question.length < 10) {
-      ctx.addIssue({
-        code: z.ZodIssueCode.custom,
-        message: "Topic/Question must be at least 10 characters.",
-        path: ['question'],
-      });
-    }
-  }
-  if (data.inputType === 'script') {
-    if (!data.userScript || data.userScript.trim().length === 0) {
-      ctx.addIssue({
-        code: z.ZodIssueCode.custom,
-        message: "Script cannot be empty if 'Provide Script' is selected.",
-        path: ['userScript'],
-      });
-    }
-  }
-  if (data.inputType === 'answer') {
-    if (!data.userAnswer || data.userAnswer.trim().length === 0) {
-      ctx.addIssue({
-        code: z.ZodIssueCode.custom,
-        message: "Answer cannot be empty if 'Provide Answer' is selected.",
-        path: ['userAnswer'],
-      });
-    }
-  }
 });
 
 type FormValues = z.infer<typeof formSchema>;
@@ -77,7 +38,7 @@ interface ScriptGenerationFormProps {
   selectedLanguage: string;
 }
 
-const SLIDESHOW_INTERVAL = 3000; // 3 seconds per slide
+const SLIDESHOW_INTERVAL = 3000;
 
 export function ScriptGenerationForm({ selectedLanguage }: ScriptGenerationFormProps) {
   const [isGeneratingScript, setIsGeneratingScript] = useState(false);
@@ -93,21 +54,68 @@ export function ScriptGenerationForm({ selectedLanguage }: ScriptGenerationFormP
   const [imagesGeneratedCount, setImagesGeneratedCount] = useState(0);
   const [currentSlideImageIndex, setCurrentSlideImageIndex] = useState<number | null>(null);
 
+  const [uploadedImage, setUploadedImage] = useState<string | null>(null);
+  const [uploadedPdf, setUploadedPdf] = useState<File | null>(null);
+  const [isCameraDialogOpen, setIsCameraDialogOpen] = useState(false);
+
+  const imageInputRef = useRef<HTMLInputElement>(null);
+  const pdfInputRef = useRef<HTMLInputElement>(null);
+
   const { toast } = useToast();
 
   const form = useForm<FormValues>({
     resolver: zodResolver(formSchema),
     defaultValues: {
-      inputType: 'question',
-      question: '',
+      promptText: '',
       style: 'Anime',
-      userScript: '',
-      userAnswer: '',
     },
   });
 
-  const watchedInputType = form.watch('inputType');
+  const handleImageUpload = (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    if (file) {
+      if (file.size > 4 * 1024 * 1024) { // 4MB limit for Gemini
+        toast({ title: "Image too large", description: "Please select an image smaller than 4MB.", variant: "destructive" });
+        return;
+      }
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        setUploadedImage(e.target?.result as string);
+        setUploadedPdf(null); // Can't have both
+      };
+      reader.readAsDataURL(file);
+    }
+  };
 
+  const handlePdfUpload = (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    if (file) {
+      setUploadedPdf(file);
+      setUploadedImage(null); // Can't have both
+      toast({ title: "PDF Upload Not Implemented", description: "Processing scripts from PDF files is not yet supported." });
+    }
+  };
+  
+  const handleSnapshot = (dataUri: string) => {
+    setUploadedImage(dataUri);
+    setUploadedPdf(null); // Can't have both
+    toast({ title: "Image Captured!", description: "The photo from your camera has been attached." });
+  };
+  
+  const resetInputs = () => {
+    setIsGeneratingScript(false);
+    setIsGeneratingImages(false);
+    setIsGeneratingAudio(false);
+    setIsPreparingSlideshow(false);
+    setIsGeneratingMp4(false);
+    setScriptOutput(null);
+    setStoryboardScenes([]);
+    setAudioUrl(null);
+    setMp4VideoUrl(null);
+    setCurrentSlideImageIndex(null);
+    setImagesGeneratedCount(0);
+  };
+  
   const constructFullTextFromScenes = (scenes: Scene[]): string => {
     return scenes.map(scene => {
       const sceneTexts: string[] = [scene.title, scene.settingDescription];
@@ -185,7 +193,7 @@ export function ScriptGenerationForm({ selectedLanguage }: ScriptGenerationFormP
     }
     setIsGeneratingImages(false);
   };
-
+  
   const startSlideshow = useCallback(() => {
     if (storyboardScenes.length > 0 && storyboardScenes.every(s => s.imageGenerated || s.imageError)) {
       setIsPreparingSlideshow(true);
@@ -211,25 +219,23 @@ export function ScriptGenerationForm({ selectedLanguage }: ScriptGenerationFormP
     return () => clearTimeout(slideshowTimer);
   }, [currentSlideImageIndex, storyboardScenes, storyboardScenes.length, isPreparingSlideshow, isGeneratingAudio, isGeneratingImages, isGeneratingScript, isGeneratingMp4]);
 
-
   const onSubmit: SubmitHandler<FormValues> = async (data) => {
+    if (!data.promptText?.trim() && !uploadedImage) {
+      toast({ title: "Input Required", description: "Please provide a prompt or an image.", variant: "destructive" });
+      return;
+    }
+    if (uploadedPdf) {
+      toast({ title: "Feature Not Implemented", description: "Processing scripts from PDF files is not yet supported.", variant: "destructive" });
+      return;
+    }
+
+    resetInputs();
     setIsGeneratingScript(true);
-    setIsGeneratingImages(false);
-    setIsGeneratingAudio(false);
-    setIsPreparingSlideshow(false);
-    setIsGeneratingMp4(false);
-    setScriptOutput(null);
-    setStoryboardScenes([]);
-    setAudioUrl(null);
-    setMp4VideoUrl(null);
-    setCurrentSlideImageIndex(null);
-    setImagesGeneratedCount(0);
 
     try {
       const result = await generateEducationalScript({
-        question: data.inputType === 'question' ? data.question : undefined,
-        userProvidedScript: data.inputType === 'script' ? data.userScript : undefined,
-        userProvidedAnswerText: data.inputType === 'answer' ? data.userAnswer : undefined,
+        promptText: data.promptText,
+        imageDataUri: uploadedImage,
         style: data.style,
         languageCode: selectedLanguage,
       });
@@ -266,7 +272,7 @@ export function ScriptGenerationForm({ selectedLanguage }: ScriptGenerationFormP
       setIsPreparingSlideshow(false);
     }
   };
-
+  
   const handleGenerateMp4 = async () => {
     if (!scriptOutput || !audioUrl || storyboardScenes.length === 0 || !storyboardScenes.every(s => s.imageDataUri)) {
       toast({
@@ -288,11 +294,11 @@ export function ScriptGenerationForm({ selectedLanguage }: ScriptGenerationFormP
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          scenes: storyboardScenes.map(s => ({ title: s.title, imagePrompt: s.imagePrompt, imageDataUri: s.imageDataUri })), // Send necessary scene data
+          scenes: storyboardScenes.map(s => ({ title: s.title, imagePrompt: s.imagePrompt, imageDataUri: s.imageDataUri })),
           audioDataUri: audioUrl,
           storyTitle: scriptOutput.storyTitle,
           languageCode: selectedLanguage,
-          style: form.getValues('style'), // Send style as well
+          style: form.getValues('style'),
         }),
       });
 
@@ -314,20 +320,19 @@ export function ScriptGenerationForm({ selectedLanguage }: ScriptGenerationFormP
         description: (error as Error).message || "An error occurred while preparing the MP4 video.",
         variant: "destructive",
       });
-      setMp4VideoUrl(null); // Clear any old URL
+      setMp4VideoUrl(null);
     } finally {
       setIsGeneratingMp4(false);
     }
   };
-  
+
   const isLoadingPipeline = isGeneratingScript || isGeneratingImages || isGeneratingAudio || isPreparingSlideshow;
   const isLoading = isLoadingPipeline || isGeneratingMp4;
   const totalScenes = scriptOutput?.scenes?.length || 0;
   const currentSlideData = currentSlideImageIndex !== null && storyboardScenes.length > 0 ? storyboardScenes[currentSlideImageIndex] : null;
   const allCoreAssetsGenerated = scriptOutput && audioUrl && storyboardScenes.length > 0 && storyboardScenes.every(s => s.imageGenerated || s.imageError) && !isLoadingPipeline;
 
-
-  let buttonText = 'Generate Storyboard, Voice & Video Preview';
+  let buttonText = 'Generate Story Content';
   if (isGeneratingScript) {
     buttonText = 'Generating Script...';
   } else if (isGeneratingImages) {
@@ -339,297 +344,217 @@ export function ScriptGenerationForm({ selectedLanguage }: ScriptGenerationFormP
   }
 
   return (
-    <Card className="shadow-lg">
-      <CardHeader>
-        <div className="flex items-center gap-3">
-          <PencilLine className="h-8 w-8 text-primary" />
-          <CardTitle className="text-3xl">Create Your Storyboard</CardTitle>
-        </div>
-        <CardDescription>Select your input method, enter details, and choose a style to generate an educational script, scene images, voice-over, and a video preview in your chosen language. You can then attempt to generate an MP4 video (experimental).</CardDescription>
-      </CardHeader>
-      <Form {...form}>
-        <form onSubmit={form.handleSubmit(onSubmit)}>
-          <CardContent className="space-y-6">
-            <FormField
-              control={form.control}
-              name="inputType"
-              render={({ field }) => (
-                <FormItem className="space-y-3">
-                  <FormLabel className="text-lg">How would you like to provide content?</FormLabel>
-                  <FormControl>
-                    <RadioGroup
-                      onValueChange={field.onChange}
-                      defaultValue={field.value}
-                      className="flex flex-col space-y-2 sm:flex-row sm:space-y-0 sm:space-x-4"
-                    >
-                      <FormItem className="flex items-center space-x-3 space-y-0">
-                        <FormControl>
-                          <RadioGroupItem value="question" />
-                        </FormControl>
-                        <FormLabel className="font-normal text-base flex items-center gap-2">
-                          <HelpCircle className="h-5 w-5 text-primary" /> Ask a Question / Topic
-                        </FormLabel>
-                      </FormItem>
-                      <FormItem className="flex items-center space-x-3 space-y-0">
-                        <FormControl>
-                          <RadioGroupItem value="script" />
-                        </FormControl>
-                        <FormLabel className="font-normal text-base flex items-center gap-2">
-                           <FileText className="h-5 w-5 text-primary" /> Provide Full Script
-                        </FormLabel>
-                      </FormItem>
-                      <FormItem className="flex items-center space-x-3 space-y-0">
-                        <FormControl>
-                          <RadioGroupItem value="answer" />
-                        </FormControl>
-                        <FormLabel className="font-normal text-base flex items-center gap-2">
-                          <MessageSquare className="h-5 w-5 text-primary" /> Provide Answer Text
-                        </FormLabel>
-                      </FormItem>
-                    </RadioGroup>
-                  </FormControl>
-                  <FormMessage />
-                </FormItem>
-              )}
-            />
-
-            {watchedInputType === 'question' && (
-              <FormField
-                control={form.control}
-                name="question"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel className="text-lg">Your Question / Topic</FormLabel>
-                    <FormControl>
-                      <Input placeholder="e.g., How does photosynthesis work?" {...field} className="text-base" />
-                    </FormControl>
-                    <FormDescription>The AI will generate a script based on this.</FormDescription>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
-            )}
-
-            {watchedInputType === 'script' && (
-              <FormField
-                control={form.control}
-                name="userScript"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel className="text-lg">Your Full Script</FormLabel>
-                    <FormControl>
-                      <Textarea placeholder="Paste your full script here. The AI will structure it into scenes, generate image prompts, and apply the selected style." {...field} className="text-base min-h-[150px]" />
-                    </FormControl>
-                    <FormDescription>Ensure your script is detailed. The AI will adapt it to the chosen style and language.</FormDescription>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
-            )}
-
-            {watchedInputType === 'answer' && (
-              <FormField
-                control={form.control}
-                name="userAnswer"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel className="text-lg">Your Answer Text</FormLabel>
-                    <FormControl>
-                      <Textarea placeholder="Provide the educational content/answer here. The AI will transform this into an engaging script." {...field} className="text-base min-h-[150px]" />
-                    </FormControl>
-                    <FormDescription>The AI will create characters, dialogue, and scenes based on this answer, in the chosen style and language.</FormDescription>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
-            )}
-
-            <FormField
-              control={form.control}
-              name="style"
-              render={({ field }) => (
-                <FormItem>
-                  <FormLabel className="text-lg">Story Style</FormLabel>
-                  <Select onValueChange={field.onChange} defaultValue={field.value}>
-                    <FormControl>
-                      <SelectTrigger className="text-base">
-                        <SelectValue placeholder="Select a story style" />
-                      </SelectTrigger>
-                    </FormControl>
-                    <SelectContent>
-                      {storyStyles.map((style) => (
-                        <SelectItem key={style} value={style} className="text-base">
-                          {style}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                  <FormMessage />
-                </FormItem>
-              )}
-            />
-          </CardContent>
-          <CardFooter className="flex-col space-y-4">
-            <Button type="submit" disabled={isLoading} size="lg" className="w-full text-lg">
-              {isLoadingPipeline && !isGeneratingMp4 ? <Loader2 className="mr-2 h-5 w-5 animate-spin" /> : null}
-              {buttonText}
-            </Button>
-             {allCoreAssetsGenerated && (
-              <Button 
-                type="button" 
-                onClick={handleGenerateMp4} 
-                disabled={isGeneratingMp4 || isLoadingPipeline} 
-                size="lg" 
-                className="w-full text-lg"
-                variant="outline"
-              >
-                {isGeneratingMp4 ? <Loader2 className="mr-2 h-5 w-5 animate-spin" /> : <Video className="mr-2 h-5 w-5" />}
-                {isGeneratingMp4 ? 'Generating MP4 Video...' : 'Generate MP4 Video (Experimental)'}
-              </Button>
-            )}
-          </CardFooter>
-        </form>
-      </Form>
-
-      {scriptOutput && (
-        <CardContent className="mt-6 border-t pt-6 space-y-6">
-          <div>
-            <h3 className="text-2xl font-semibold mb-1 font-headline">{scriptOutput.storyTitle || "Generated Story"}</h3>
-            <p className="text-sm text-muted-foreground mb-4 italic">{scriptOutput.progress} (Language: {selectedLanguage.toUpperCase()})</p>
+    <>
+      <Card className="shadow-lg">
+        <CardHeader>
+          <div className="flex items-center gap-3">
+            <PencilLine className="h-8 w-8 text-primary" />
+            <CardTitle className="text-3xl">Create Your Story</CardTitle>
           </div>
+          <CardDescription>Enter a topic, paste a script, or upload an image. Then choose a style to generate your educational content.</CardDescription>
+        </CardHeader>
+        <Form {...form}>
+          <form onSubmit={form.handleSubmit(onSubmit)}>
+            <CardContent className="space-y-4">
+              <FormField
+                control={form.control}
+                name="promptText"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel className="text-lg">Your Prompt</FormLabel>
+                    <FormControl>
+                      <Textarea 
+                        placeholder="Ask a question (e.g., 'What is photosynthesis?'), paste a full script, or describe the topic you want to animate." 
+                        {...field} 
+                        className="text-base min-h-[120px]" 
+                      />
+                    </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+              
+              <div className="flex flex-wrap items-center gap-2">
+                  <Button type="button" variant="outline" onClick={() => imageInputRef.current?.click()}>
+                      <Upload className="mr-2 h-4 w-4" /> Upload Image
+                  </Button>
+                  <input type="file" ref={imageInputRef} accept="image/*" className="hidden" onChange={handleImageUpload} />
+                  
+                  <Button type="button" variant="outline" onClick={() => setIsCameraDialogOpen(true)}>
+                      <Camera className="mr-2 h-4 w-4" /> Take Photo
+                  </Button>
 
-          {audioUrl && (
-            <div className="border-b pb-6 mb-6">
-              <div className="flex items-center gap-3 mb-2">
-                <Volume2 className="h-7 w-7 text-primary" />
-                <h4 className="text-xl font-semibold font-headline">Full Story Voice Output (Language: {selectedLanguage.toUpperCase()})</h4>
+                  <Button type="button" variant="outline" onClick={() => pdfInputRef.current?.click()}>
+                      <FileUp className="mr-2 h-4 w-4" /> Upload PDF
+                  </Button>
+                  <input type="file" ref={pdfInputRef} accept=".pdf" className="hidden" onChange={handlePdfUpload} />
               </div>
-              <audio controls src={audioUrl} className="w-full">
-                Your browser does not support the audio element.
-              </audio>
-            </div>
-          )}
-          
-          {storyboardScenes.length > 0 && (
-            <div className="border-b pb-6 mb-6">
-              <div className="flex items-center gap-3 mb-2">
-                 <ImageIcon className="h-7 w-7 text-primary" />
-                <h4 className="text-xl font-semibold font-headline">Storyboard Scenes (Language: {selectedLanguage.toUpperCase()})</h4>
-              </div>
-              <Accordion type="single" collapsible className="w-full">
-                {storyboardScenes.map((scene, index) => (
-                  <AccordionItem value={`scene-${scene.sceneNumber}`} key={scene.sceneNumber}>
-                    <AccordionTrigger className="text-lg hover:no-underline">
-                      <div className="flex items-center gap-2">
-                         {scene.imageGenerated && !scene.imageError ? <CheckCircle className="h-5 w-5 text-green-500"/> : isGeneratingImages && imagesGeneratedCount <= index && imagesGeneratedCount < totalScenes ? <Loader2 className="h-5 w-5 animate-spin text-primary"/> : <ImageIcon className="h-5 w-5 text-muted-foreground"/> }
-                        Scene {scene.sceneNumber}: {scene.title}
-                      </div>
-                    </AccordionTrigger>
-                    <AccordionContent className="space-y-4 pt-4">
-                      <div className="grid grid-cols-1 md:grid-cols-2 gap-4 items-start">
-                        <div>
-                          {scene.imageDataUri ? (
-                            <Image
-                              src={scene.imageDataUri}
-                              alt={`Scene ${scene.sceneNumber} - ${scene.title}`}
-                              width={600}
-                              height={400}
-                              className="rounded-md border shadow-md aspect-video object-cover"
-                              data-ai-hint={scene.title.toLowerCase().split(' ').slice(0,2).join(' ') || "animation scene"}
-                            />
-                          ) : isGeneratingImages && imagesGeneratedCount <= index && imagesGeneratedCount < totalScenes ? ( 
-                             <div className="w-full aspect-video bg-muted rounded-md flex items-center justify-center">
-                               <Loader2 className="h-8 w-8 animate-spin text-primary" />
-                             </div>
-                          ) : (
-                            <div className="w-full aspect-video bg-muted rounded-md flex items-center justify-center" data-ai-hint="placeholder scene">
-                               <ImageIcon className="h-12 w-12 text-muted-foreground" />
-                            </div>
-                          )}
-                          <p className="text-xs text-muted-foreground mt-1 italic">Image Prompt (English): {scene.imagePrompt}</p>
-                        </div>
-                        <div className="space-y-3">
-                          <div>
-                            <h5 className="font-semibold text-md">Setting:</h5>
-                            <p className="text-sm text-foreground/90">{scene.settingDescription}</p>
+
+              {(uploadedImage || uploadedPdf) && (
+                <div className="mt-4 space-y-2">
+                  <FormLabel>Attached File</FormLabel>
+                  <div className="relative w-fit rounded-md border bg-muted/20 p-2">
+                      {uploadedImage && (
+                          <Image src={uploadedImage} alt="Uploaded preview" width={100} height={100} className="rounded" />
+                      )}
+                      {uploadedPdf && (
+                          <div className="flex items-center gap-2 p-2">
+                              <FileUp className="h-6 w-6 text-primary" />
+                              <span className="text-sm font-medium">{uploadedPdf.name}</span>
                           </div>
-                          {scene.charactersInScene && scene.charactersInScene.length > 0 && (
-                            <div>
-                              <h5 className="font-semibold text-md">Characters & Actions:</h5>
-                              <ul className="list-disc list-inside text-sm space-y-1">
-                                {scene.charactersInScene.map((char, charIdx) => (
-                                  <li key={charIdx}><strong>{char.characterName}:</strong> {char.actionOrExpression}</li>
-                                ))}
-                              </ul>
-                            </div>
-                          )}
-                          <div>
-                            <h5 className="font-semibold text-md">Dialogue & Narration:</h5>
-                            <div className="space-y-1 text-sm max-h-60 overflow-y-auto pr-2 rounded-md bg-muted/30 p-2">
-                              {scene.dialogueAndNarratorLines.map((line, lineIdx) => (
-                                <p key={lineIdx}><strong>{line.characterName}:</strong> {line.line}</p>
-                              ))}
-                            </div>
-                          </div>
+                      )}
+                      <Button 
+                          type="button" 
+                          variant="ghost" 
+                          size="icon" 
+                          className="absolute -top-3 -right-3 h-7 w-7 rounded-full bg-background"
+                          onClick={() => { setUploadedImage(null); setUploadedPdf(null); }}>
+                          <XCircle className="h-6 w-6 text-destructive" />
+                      </Button>
+                  </div>
+                </div>
+              )}
+
+              <FormField
+                control={form.control}
+                name="style"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel className="text-lg">Story Style</FormLabel>
+                    <Select onValueChange={field.onChange} defaultValue={field.value}>
+                      <FormControl>
+                        <SelectTrigger className="text-base">
+                          <SelectValue placeholder="Select a story style" />
+                        </SelectTrigger>
+                      </FormControl>
+                      <SelectContent>
+                        {storyStyles.map((style) => (
+                          <SelectItem key={style} value={style} className="text-base">{style}</SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+            </CardContent>
+            <CardFooter className="flex-col space-y-4">
+                <Button type="submit" disabled={isLoading} size="lg" className="w-full text-lg">
+                    {isLoadingPipeline && <Loader2 className="mr-2 h-5 w-5 animate-spin" />}
+                    {buttonText}
+                </Button>
+                {allCoreAssetsGenerated && (
+                  <Button 
+                    type="button" 
+                    onClick={handleGenerateMp4} 
+                    disabled={isGeneratingMp4 || isLoadingPipeline} 
+                    size="lg" 
+                    className="w-full text-lg"
+                    variant="outline"
+                  >
+                    {isGeneratingMp4 ? <Loader2 className="mr-2 h-5 w-5 animate-spin" /> : <Video className="mr-2 h-5 w-5" />}
+                    {isGeneratingMp4 ? 'Generating MP4 Video...' : 'Generate MP4 Video (Experimental)'}
+                  </Button>
+                )}
+            </CardFooter>
+          </form>
+        </Form>
+      </Card>
+      
+      <CameraSnapshotDialog open={isCameraDialogOpen} onOpenChange={setIsCameraDialogOpen} onSnapshot={handleSnapshot} />
+      
+      {scriptOutput && (
+        <div className="mt-8 space-y-8">
+            <Card className="shadow-lg">
+                <CardHeader>
+                    <h3 className="text-2xl font-semibold font-headline">{scriptOutput.storyTitle || "Generated Story"}</h3>
+                    <p className="text-sm text-muted-foreground italic">{scriptOutput.progress} (Language: {selectedLanguage.toUpperCase()})</p>
+                </CardHeader>
+
+                {audioUrl && (
+                    <CardContent className="border-t pt-6">
+                        <div className="flex items-center gap-3 mb-2">
+                            <Volume2 className="h-7 w-7 text-primary" />
+                            <h4 className="text-xl font-semibold font-headline">Full Story Voice Output</h4>
                         </div>
-                      </div>
-                    </AccordionContent>
-                  </AccordionItem>
-                ))}
-              </Accordion>
-            </div>
-          )}
+                        <audio controls src={audioUrl} className="w-full">
+                            Your browser does not support the audio element.
+                        </audio>
+                    </CardContent>
+                )}
+                
+                {storyboardScenes.length > 0 && (
+                    <CardContent className="border-t pt-6">
+                        <div className="flex items-center gap-3 mb-2">
+                            <ImageIcon className="h-7 w-7 text-primary" />
+                            <h4 className="text-xl font-semibold font-headline">Storyboard Scenes</h4>
+                        </div>
+                        <Accordion type="single" collapsible className="w-full">
+                            {storyboardScenes.map((scene, index) => (
+                            <AccordionItem value={`scene-${scene.sceneNumber}`} key={scene.sceneNumber}>
+                                <AccordionTrigger className="text-lg hover:no-underline">
+                                <div className="flex items-center gap-2">
+                                    {scene.imageGenerated && !scene.imageError ? <CheckCircle className="h-5 w-5 text-green-500"/> : isGeneratingImages && imagesGeneratedCount <= index && imagesGeneratedCount < totalScenes ? <Loader2 className="h-5 w-5 animate-spin text-primary"/> : <ImageIcon className="h-5 w-5 text-muted-foreground"/> }
+                                    Scene {scene.sceneNumber}: {scene.title}
+                                </div>
+                                </AccordionTrigger>
+                                <AccordionContent className="space-y-4 pt-4">
+                                <div className="grid grid-cols-1 md:grid-cols-2 gap-4 items-start">
+                                    <div>
+                                    {scene.imageDataUri ? (
+                                        <Image src={scene.imageDataUri} alt={`Scene ${scene.sceneNumber} - ${scene.title}`} width={600} height={400} className="rounded-md border shadow-md aspect-video object-cover" data-ai-hint={scene.title.toLowerCase().split(' ').slice(0,2).join(' ') || "animation scene"} />
+                                    ) : isGeneratingImages && imagesGeneratedCount <= index && imagesGeneratedCount < totalScenes ? ( 
+                                        <div className="w-full aspect-video bg-muted rounded-md flex items-center justify-center"><Loader2 className="h-8 w-8 animate-spin text-primary" /></div>
+                                    ) : (
+                                        <div className="w-full aspect-video bg-muted rounded-md flex items-center justify-center" data-ai-hint="placeholder scene"><ImageIcon className="h-12 w-12 text-muted-foreground" /></div>
+                                    )}
+                                    <p className="text-xs text-muted-foreground mt-1 italic">Image Prompt (English): {scene.imagePrompt}</p>
+                                    </div>
+                                    <div className="space-y-3">
+                                    <div><h5 className="font-semibold text-md">Setting:</h5><p className="text-sm text-foreground/90">{scene.settingDescription}</p></div>
+                                    {scene.charactersInScene && scene.charactersInScene.length > 0 && ( <div><h5 className="font-semibold text-md">Characters & Actions:</h5><ul className="list-disc list-inside text-sm space-y-1">{scene.charactersInScene.map((char, charIdx) => ( <li key={charIdx}><strong>{char.characterName}:</strong> {char.actionOrExpression}</li> ))}</ul></div> )}
+                                    <div><h5 className="font-semibold text-md">Dialogue & Narration:</h5><div className="space-y-1 text-sm max-h-60 overflow-y-auto pr-2 rounded-md bg-muted/30 p-2">{scene.dialogueAndNarratorLines.map((line, lineIdx) => ( <p key={lineIdx}><strong>{line.characterName}:</strong> {line.line}</p>))}</div></div>
+                                    </div>
+                                </div>
+                                </AccordionContent>
+                            </AccordionItem>
+                            ))}
+                        </Accordion>
+                    </CardContent>
+                )}
 
-          {currentSlideData && currentSlideData.imageDataUri && !mp4VideoUrl && (
-            <div>
-              <div className="flex items-center gap-3 mb-2">
-                <Film className="h-7 w-7 text-primary" />
-                <h4 className="text-xl font-semibold font-headline">
-                  Your AnimEd Video Preview (Scene {currentSlideData.sceneNumber} of {storyboardScenes.length} - Language: {selectedLanguage.toUpperCase()})
-                </h4>
-              </div>
-              <div className="p-4 border rounded-md bg-card shadow-md overflow-hidden">
-                <Image
-                  key={currentSlideData.sceneNumber} 
-                  src={currentSlideData.imageDataUri}
-                  alt={`Scene ${currentSlideData.sceneNumber} - ${currentSlideData.title}`}
-                  width={800}
-                  height={450}
-                  className="rounded-md aspect-video object-contain w-full animate-in fade-in duration-1000"
-                  data-ai-hint={currentSlideData.title.toLowerCase().split(' ').slice(0,2).join(' ') || "story slide"}
-                />
-                 <p className="text-center text-sm text-muted-foreground mt-2">
-                  Title: {currentSlideData.title}
-                </p>
-              </div>
-            </div>
-          )}
+                {currentSlideData && currentSlideData.imageDataUri && !mp4VideoUrl && (
+                    <CardContent className="border-t pt-6">
+                        <div className="flex items-center gap-3 mb-2">
+                            <Film className="h-7 w-7 text-primary" />
+                            <h4 className="text-xl font-semibold font-headline">Your AnimEd Video Preview</h4>
+                        </div>
+                        <div className="p-4 border rounded-md bg-card shadow-md overflow-hidden">
+                            <Image key={currentSlideData.sceneNumber} src={currentSlideData.imageDataUri} alt={`Scene ${currentSlideData.sceneNumber} - ${currentSlideData.title}`} width={800} height={450} className="rounded-md aspect-video object-contain w-full animate-in fade-in duration-1000" data-ai-hint={currentSlideData.title.toLowerCase().split(' ').slice(0,2).join(' ') || "story slide"} />
+                            <p className="text-center text-sm text-muted-foreground mt-2">Scene {currentSlideData.sceneNumber}: {currentSlideData.title}</p>
+                        </div>
+                    </CardContent>
+                )}
 
-          {mp4VideoUrl && (
-            <div className="border-t pt-6 mt-6">
-              <div className="flex items-center gap-3 mb-2">
-                <Video className="h-7 w-7 text-primary" />
-                <h4 className="text-xl font-semibold font-headline">Generated MP4 Video (Placeholder)</h4>
-              </div>
-              <div className="p-4 border rounded-md bg-card shadow-md">
-                <video controls src={mp4VideoUrl} className="w-full rounded-md aspect-video" playsInline>
-                  Your browser does not support the video tag.
-                  <a href={mp4VideoUrl} download target="_blank" rel="noopener noreferrer">Download Video</a>
-                </video>
-                 <p className="text-sm text-muted-foreground mt-2">This is currently a placeholder video. You'll need to implement the actual MP4 generation logic in <code>/api/generate-video</code>.</p>
-              </div>
-            </div>
-          )}
-          
-          {(!storyboardScenes.length && !audioUrl && currentSlideImageIndex === null && !isLoading && !mp4VideoUrl) && (
-             <p className="text-muted-foreground text-center py-4">
-              Your generated storyboard, voice, and video preview will appear here.
-            </p>
-          )}
-
-        </CardContent>
+                {mp4VideoUrl && (
+                    <CardContent className="border-t pt-6">
+                        <div className="flex items-center gap-3 mb-2">
+                            <Video className="h-7 w-7 text-primary" />
+                            <h4 className="text-xl font-semibold font-headline">Generated MP4 Video (Placeholder)</h4>
+                        </div>
+                        <div className="p-4 border rounded-md bg-card shadow-md">
+                            <video controls src={mp4VideoUrl} className="w-full rounded-md aspect-video" playsInline>
+                            Your browser does not support the video tag.
+                            <a href={mp4VideoUrl} download target="_blank" rel="noopener noreferrer">Download Video</a>
+                            </video>
+                            <p className="text-sm text-muted-foreground mt-2">This is currently a placeholder video. You'll need to implement the actual MP4 generation logic in <code>/api/generate-video</code>.</p>
+                        </div>
+                    </CardContent>
+                )}
+            </Card>
+        </div>
       )}
-    </Card>
+    </>
   );
 }
 

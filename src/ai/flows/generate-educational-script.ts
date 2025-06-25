@@ -4,7 +4,7 @@
 /**
  * @fileOverview An AI agent that generates educational scripts for anime videos,
  * structured into scenes with image prompts for storyboarding.
- * It can generate scripts from a question, a user-provided script, or a user-provided answer.
+ * It can generate scripts from a text prompt and/or an image.
  *
  * - generateEducationalScript - A function that generates educational content.
  * - GenerateEducationalScriptInput - The input type for the generateEducationalScript function.
@@ -16,9 +16,8 @@ import {ai} from '@/ai/genkit';
 import {z} from 'genkit';
 
 const GenerateEducationalScriptInputSchema = z.object({
-  question: z.string().optional().describe('The question or topic to generate a script for (if inputType is "question").'),
-  userProvidedScript: z.string().optional().describe('A full script provided by the user (if inputType is "script").'),
-  userProvidedAnswerText: z.string().optional().describe('An answer or content provided by the user to be turned into a script (if inputType is "answer").'),
+  promptText: z.string().optional().describe('The user\'s text prompt. This could be a question, a topic, a full script to be refined, or an answer to be dramatized.'),
+  imageDataUri: z.string().optional().describe("An optional image provided by the user as a data URI. This should be used as primary visual context. Format: 'data:<mimetype>;base64,<encoded_data>'."),
   style: z
     .string()
     .describe(
@@ -73,29 +72,20 @@ const generateEducationalScriptPrompt = ai.definePrompt({
   output: {schema: GenerateEducationalScriptOutputSchema},
   prompt: `You are an AI scriptwriter, an expert in transforming educational topics and user-provided content into captivating animated video scripts, like an energetic cartoon show. Your primary goal is to make learning FUN, INTUITIVE, and MEMORABLE, moving away from rote memorization. The content should help students truly understand concepts, not just list facts, and should be substantial enough for a 5-10 minute detailed explanation.
 
-The user will provide the following, and you must adapt your process accordingly:
+The user will provide the following context. You MUST use this information to generate the script.
 - Preferred Story Style: {{{style}}} (e.g., Pushpa, Baahubali, Sci-fi, Anime, Mythological)
 - Desired Language for Script Text: {{{languageCode}}}
 
-The user will also provide ONE of these inputs to define the core content:
-{{#if question}}
-- Question/Topic: {{{question}}}
-  Your task: Generate a complete, engaging script from scratch based on this question/topic. Aim for 7 to 12 scenes, or fewer very detailed scenes if appropriate for the topic's depth.
+The user has provided the following inputs. Adapt your process accordingly.
+{{#if promptText}}
+- User's Text Input: """{{{promptText}}}"""
+  Your task: Analyze this text. It could be a question/topic (e.g., "What is gravity?"), a full script to be refined and styled, or a simple answer to be dramatized. Create a complete, engaging script based on this text.
 {{/if}}
-{{#if userProvidedScript}}
-- User-Provided Script: """{{{userProvidedScript}}}"""
-  Your task: Take this script as the primary source.
-    1. Structure/Refine: Ensure it's well-structured into a suitable number of distinct scenes (aim for 7-12 scenes or a number appropriate for a 5-10 minute video). If it's not in scenes, create them. If it's too long or short for this goal, adapt it while preserving the core message.
-    2. Enhance: Polish the dialogue and descriptions for clarity, engagement, and to strongly reflect the chosen {{{style}}}.
-    3. Image Prompts: Generate compelling ENGLISH image prompts for each scene, reflecting the scene content and {{{style}}}.
-    4. Language: Ensure ALL textual content (titles, descriptions, dialogue, character actions) is in the specified {{{languageCode}}}, except for the English image prompts.
-{{/if}}
-{{#if userProvidedAnswerText}}
-- User-Provided Answer Text: """{{{userProvidedAnswerText}}}"""
-  Your task: Transform this answer text into a captivating, scene-based educational script.
-    1. Script Creation: Develop a suitable number of scenes (aim for 7-12 scenes or a number appropriate for a 5-10 minute video). Create characters (or use a Narrator), write dialogue/narration, and describe settings and actions.
-    2. Style & Language: The entire script must be steeped in the chosen {{{style}}} and written in the specified {{{languageCode}}}.
-    3. Image Prompts: Generate compelling ENGLISH image prompts for each scene, reflecting the scene content and {{{style}}}.
+{{#if imageDataUri}}
+- User's Image Input: {{media url=imageDataUri}}
+  Your task: This image is a key piece of context. 
+  - If text is also provided, use the image to heavily influence the visual aspects of the script (characters, setting, mood).
+  - If NO text is provided, generate a script that explains or is inspired by the contents of the image. For example, if it's a diagram of a cell, create a script explaining the cell's parts.
 {{/if}}
 
 **CRITICAL STYLE INSTRUCTION:** The 'Preferred Story Style: {{{style}}}' selected by the user MUST be the **dominant influence** on your script, regardless of the input type. Do not just create a generic cartoon; make it feel like a mini-episode in *that specific style*.
@@ -148,9 +138,8 @@ const generateEducationalScriptFlow = ai.defineFlow(
     outputSchema: GenerateEducationalScriptOutputSchema,
   },
   async input => {
-    // Basic validation to ensure at least one content input is provided, though form validation should handle this.
-    if (!input.question && !input.userProvidedScript && !input.userProvidedAnswerText) {
-        throw new Error("No content input provided (question, script, or answer).");
+    if (!input.promptText && !input.imageDataUri) {
+        throw new Error("No content input provided. Please enter a prompt or provide an image.");
     }
 
     const {output} = await generateEducationalScriptPrompt(input);
@@ -164,7 +153,5 @@ const generateEducationalScriptFlow = ai.defineFlow(
     return output;
   }
 );
-
-    
 
     
