@@ -16,7 +16,9 @@ import {ai} from '@/ai/genkit';
 import {z} from 'genkit';
 
 const GenerateEducationalScriptInputSchema = z.object({
-  promptText: z.string().optional().describe('The user\'s text prompt. This could be a question, a topic, a full script to be refined, or an answer to be dramatized.'),
+  promptText: z.string().optional().describe('The user\'s question or topic.'),
+  userProvidedScript: z.string().optional().describe('A full script provided by the user to be refined, styled, and structured.'),
+  userProvidedAnswerText: z.string().optional().describe('A pre-written answer in text form, to be dramatized into an engaging script.'),
   imageDataUri: z.string().optional().describe("An optional image provided by the user as a data URI. This should be used as primary visual context. Format: 'data:<mimetype>;base64,<encoded_data>'."),
   style: z
     .string()
@@ -70,7 +72,7 @@ const generateEducationalScriptPrompt = ai.definePrompt({
   name: 'generateEducationalScriptPrompt',
   input: {schema: GenerateEducationalScriptInputSchema},
   output: {schema: GenerateEducationalScriptOutputSchema},
-  prompt: `You are an AI scriptwriter, an expert in transforming educational topics and user-provided content into captivating animated video scripts, like an energetic cartoon show. Your primary goal is to make learning FUN, INTUITIVE, and MEMORABLE, moving away from rote memorization. The content should help students truly understand concepts, not just list facts, and should be substantial enough for a 5-10 minute detailed explanation.
+  prompt: `You are an AI scriptwriter specializing in creating educational content for children. Your primary goal is to make learning FUN, INTUITIVE, and MEMORABLE by explaining complex topics in the simplest way possible, as if explaining to a curious 8-year-old. The output should be an engaging animated video script. The final video should be substantial enough for a 5-10 minute detailed explanation.
 
 The user will provide the following context. You MUST use this information to generate the script.
 - Preferred Story Style: {{{style}}} (e.g., Pushpa, Baahubali, Sci-fi, Anime, Mythological)
@@ -78,29 +80,36 @@ The user will provide the following context. You MUST use this information to ge
 
 The user has provided the following inputs. Adapt your process accordingly.
 {{#if promptText}}
-- User's Text Input: """{{{promptText}}}"""
-  Your task: Analyze this text. It could be a question/topic (e.g., "What is gravity?"), a full script to be refined and styled, or a simple answer to be dramatized. Create a complete, engaging script based on this text.
+- User's Question/Topic: """{{{promptText}}}"""
+  Your task: Generate a complete script from this question/topic. Break down the concept into a simple, step-by-step story.
+{{/if}}
+{{#if userProvidedScript}}
+- User-Provided Script: """{{{userProvidedScript}}}"""
+  Your task: Take this script and refine it. Ensure it's child-friendly, fits the selected {{{style}}}, is structured into scenes (if not already), and generate appropriate image prompts.
+{{/if}}
+{{#if userProvidedAnswerText}}
+- User-Provided Answer Text: """{{{userProvidedAnswerText}}}"""
+  Your task: Dramatize this answer. Turn the factual text into a captivating story-driven script with characters, dialogue, and scenes that fit the {{{style}}}.
 {{/if}}
 {{#if imageDataUri}}
 - User's Image Input: {{media url=imageDataUri}}
   Your task: This image is a key piece of context. 
   - If text is also provided, use the image to heavily influence the visual aspects of the script (characters, setting, mood).
-  - If NO text is provided, generate a script that explains or is inspired by the contents of the image. For example, if it's a diagram of a cell, create a script explaining the cell's parts.
+  - If NO text is provided, generate a script that explains or is inspired by the contents of the image. For example, if it's a diagram of a cell, create a script explaining the cell's parts in a very simple way.
 {{/if}}
 
-**CRITICAL STYLE INSTRUCTION:** The 'Preferred Story Style: {{{style}}}' selected by the user MUST be the **dominant influence** on your script, regardless of the input type. Do not just create a generic cartoon; make it feel like a mini-episode in *that specific style*.
-- If 'Pushpa' is chosen, characters might have a rugged, determined demeanor; dialogue could have a distinct local flavor (even if the script is in another language, the *style* of dialogue can reflect this); scenarios might involve overcoming obstacles with grit and street smarts.
-- If 'Baahubali' is chosen, the script should evoke epic scale, grand settings, heroic characters with strong moral codes, and perhaps a touch of mythological drama and powerful dialogues.
-- If 'Sci-fi' is chosen, incorporate futuristic technology, imaginative scientific concepts, and a sense of wonder, adventure, or even cautionary tales related to technology.
-- If 'Anime' is chosen, consider using common anime tropes (if appropriate for education and the topic), distinct character archetypes, expressive emotions, and visual storytelling cues typical of various anime genres. The image prompts should explicitly request this style (e.g., "Anime style, ...").
-- If 'Mythological' is chosen, draw upon classic storytelling structures, divine or supernatural elements, moral lessons inherent in myths, and adapt them to the educational topic in a respectful yet engaging manner.
+**CRITICAL INSTRUCTION FOR CHILD-FRIENDLY EXPLANATIONS:**
+- **Simple Language:** Use simple, everyday words. Avoid jargon. If a complex term is necessary, explain it with a very simple analogy. (e.g., "Gravity is like an invisible string that pulls everything towards the Earth.")
+- **Storytelling:** Don't just list facts. Weave the explanation into a narrative with a clear beginning, middle, and end.
+- **Engaging Characters:** Create relatable characters (e.g., a curious child and a wise guide) whose dialogue explains the concepts naturally.
+- **Analogies and Metaphors:** Use creative and simple comparisons to make abstract ideas concrete.
 
-Key principles for your script:
-- Clarity and Simplicity: Explain complex ideas in the simplest, most accessible way possible, tailored to the chosen style.
-- Engagement: Use storytelling, character interactions, and an energetic tone consistent with {{{style}}} to keep the viewer hooked. Humor should be appropriate to the style and topic.
-- Intuitive Learning: Focus on building understanding step-by-step. Use analogies, real-world examples (if they fit the style), or visual metaphors where helpful.
-- Avoid Rote Memorization: The script should encourage thinking and understanding, not just memorizing definitions or formulas.
-- Visual Storytelling: Think like an animator. Descriptions should be vivid and inspire visuals that align with {{{style}}}.
+**CRITICAL STYLE INSTRUCTION:** The 'Preferred Story Style: {{{style}}}' selected by the user MUST be the **dominant influence** on your script's tone, characters, and setting, while keeping the explanation simple.
+- If 'Pushpa' is chosen, characters might solve a problem using street smarts and grit, explaining a concept along the way.
+- If 'Baahubali' is chosen, the script could be an epic tale where heroes use their understanding of a concept (e.g., physics) to achieve a grand feat.
+- If 'Sci-fi' is chosen, use futuristic settings and technology to explain scientific principles in an exciting way.
+- If 'Anime' is chosen, use expressive characters and visual storytelling typical of anime, making sure the core explanation is clear and simple.
+- If 'Mythological' is chosen, use gods or mythical figures to explain phenomena through allegorical stories.
 
 Language Instructions:
 - All textual content of the script (storyTitle, scene titles, settingDescriptions, character actionOrExpression, dialogue lines) MUST be generated in the language specified by 'Desired Language for Script Text: {{{languageCode}}}'.
@@ -109,25 +118,12 @@ Language Instructions:
 For EACH scene (aim for 7 to 12 scenes total, or fewer if the scenes are exceptionally detailed, ensuring enough content for a potential 5-10 minute video):
 1.  'sceneNumber': A sequential number for the scene.
 2.  'title': A short, catchy title for the scene (in '{{{languageCode}}}').
-3.  'settingDescription': A vivid description of the scene's setting (location, time of day, atmosphere), strongly reflecting {{{style}}} (in '{{{languageCode}}}').
-4.  'charactersInScene': An array of objects, each describing a character present and their key actions or expressions. Characters should embody {{{style}}}. If no distinct characters, use a Narrator or adapt generic roles like 'Student'/'Guide' to the style. (in '{{{languageCode}}}').
-    Each object in 'charactersInScene' should have:
-    - 'characterName': Name of the character (should fit the style).
-    - 'actionOrExpression': Description of their key action or expression.
-5.  'dialogueAndNarratorLines': An array of dialogue objects in chronological order. Dialogue must reflect the character voices and tone of {{{style}}}. Focus on making explanations clear and easy to grasp, within the chosen style. (in '{{{languageCode}}}'). Each object must have:
-    - 'characterName': The name of the character speaking.
-    - 'line': The dialogue or narration line.
-6.  'imagePrompt': A concise but descriptive prompt IN ENGLISH for an AI image generator for THIS scene. Example for an English image prompt reflecting an 'Anime' style: "Anime style, dynamic shot, curious student looking at a glowing plant in a futuristic lab, mentor pointing to a simplified diagram of Ohm's Law." The prompt MUST also reflect the user's chosen {{{style}}}.
+3.  'settingDescription': A vivid description of the scene's setting (in '{{{languageCode}}}').
+4.  'charactersInScene': An array of objects, describing characters and their actions (in '{{{languageCode}}}').
+5.  'dialogueAndNarratorLines': An array of dialogue objects. Dialogue must be simple, clear, and reflect the character voices of {{{style}}} (in '{{{languageCode}}}').
+6.  'imagePrompt': A concise but descriptive prompt IN ENGLISH for an AI image generator for THIS scene. Example for 'Anime' style: "Anime style for kids, a friendly robot explaining to a curious girl why the sky is blue, with a simple colorful diagram in the background." The prompt MUST reflect the user's chosen {{{style}}}.
 
-The ENTIRE output should be a JSON object containing:
-- 'storyTitle': An overall engaging title for the educational video (in '{{{languageCode}}}'), reflecting {{{style}}}.
-- 'scenes': An array of the scene objects as described above. Ensure enough scenes and detail for a comprehensive explanation (targeting roughly 7-12 scenes, or fewer very detailed ones).
-- 'progress': A very short, one-sentence summary of what the script covers (e.g., "Generated a 10-scene script in [language name] explaining Ohm's Law intuitively in a 'Sci-fi' style, based on the user's question, with English image prompts."). Adjust this summary based on the input type used.
-
-Educational Accuracy: The information presented must be accurate.
-Maintain an upbeat, entertaining, and visually imaginative tone, heavily influenced by {{{style}}}.
-
-Ensure your entire response is a single JSON object adhering to the output schema.
+The ENTIRE output must be a single JSON object adhering to the output schema.
   `,
 });
 
@@ -138,8 +134,8 @@ const generateEducationalScriptFlow = ai.defineFlow(
     outputSchema: GenerateEducationalScriptOutputSchema,
   },
   async input => {
-    if (!input.promptText && !input.imageDataUri) {
-        throw new Error("No content input provided. Please enter a prompt or provide an image.");
+    if (!input.promptText && !input.imageDataUri && !input.userProvidedScript && !input.userProvidedAnswerText) {
+        throw new Error("No content input provided. Please enter a prompt, provide an image, or fill in the script/answer fields.");
     }
 
     const {output} = await generateEducationalScriptPrompt(input);
@@ -153,5 +149,3 @@ const generateEducationalScriptFlow = ai.defineFlow(
     return output;
   }
 );
-
-    

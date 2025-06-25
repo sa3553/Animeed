@@ -11,6 +11,7 @@ import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle }
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from '@/components/ui/form';
 import { Textarea } from '@/components/ui/textarea';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { useToast } from '@/hooks/use-toast';
 import { generateEducationalScript, type GenerateEducationalScriptOutput, type Scene } from '@/ai/flows/generate-educational-script';
 import { generateVoiceOver } from '@/ai/flows/generate-voice-over-flow';
@@ -18,13 +19,49 @@ import { generateSceneImage } from '@/ai/flows/generate-scene-image-flow';
 import { Loader2, PencilLine, Volume2, Image as ImageIcon, Film, CheckCircle, Video, Upload, Camera, FileUp, XCircle } from 'lucide-react';
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from '@/components/ui/accordion';
 import { CameraSnapshotDialog } from '@/components/animed/camera-snapshot-dialog';
+import { Input } from '../ui/input';
 
 const storyStyles = ["Pushpa", "Baahubali", "Sci-fi", "Anime", "Mythological"] as const;
+const inputTypes = ["Question", "Script", "Answer"] as const;
 
 const formSchema = z.object({
+  inputType: z.enum(inputTypes),
   promptText: z.string().optional(),
+  userProvidedScript: z.string().optional(),
+  userProvidedAnswerText: z.string().optional(),
   style: z.enum(storyStyles),
+}).superRefine((data, ctx) => {
+    switch (data.inputType) {
+        case 'Question':
+            if (!data.promptText || data.promptText.trim().length < 5) {
+                ctx.addIssue({
+                    code: z.ZodIssueCode.custom,
+                    message: "Please enter a question or topic with at least 5 characters.",
+                    path: ['promptText'],
+                });
+            }
+            break;
+        case 'Script':
+            if (!data.userProvidedScript || data.userProvidedScript.trim().length < 20) {
+                ctx.addIssue({
+                    code: z.ZodIssueCode.custom,
+                    message: "Please provide a script with at least 20 characters.",
+                    path: ['userProvidedScript'],
+                });
+            }
+            break;
+        case 'Answer':
+            if (!data.userProvidedAnswerText || data.userProvidedAnswerText.trim().length < 10) {
+                ctx.addIssue({
+                    code: z.ZodIssueCode.custom,
+                    message: "Please provide an answer with at least 10 characters.",
+                    path: ['userProvidedAnswerText'],
+                });
+            }
+            break;
+    }
 });
+
 
 type FormValues = z.infer<typeof formSchema>;
 
@@ -66,10 +103,15 @@ export function ScriptGenerationForm({ selectedLanguage }: ScriptGenerationFormP
   const form = useForm<FormValues>({
     resolver: zodResolver(formSchema),
     defaultValues: {
+      inputType: 'Question',
       promptText: '',
+      userProvidedScript: '',
+      userProvidedAnswerText: '',
       style: 'Anime',
     },
   });
+
+  const watchInputType = form.watch('inputType');
 
   const handleImageUpload = (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
@@ -220,21 +262,14 @@ export function ScriptGenerationForm({ selectedLanguage }: ScriptGenerationFormP
   }, [currentSlideImageIndex, storyboardScenes, storyboardScenes.length, isPreparingSlideshow, isGeneratingAudio, isGeneratingImages, isGeneratingScript, isGeneratingMp4]);
 
   const onSubmit: SubmitHandler<FormValues> = async (data) => {
-    if (!data.promptText?.trim() && !uploadedImage) {
-      toast({ title: "Input Required", description: "Please provide a prompt or an image.", variant: "destructive" });
-      return;
-    }
-    if (uploadedPdf) {
-      toast({ title: "Feature Not Implemented", description: "Processing scripts from PDF files is not yet supported.", variant: "destructive" });
-      return;
-    }
-
     resetInputs();
     setIsGeneratingScript(true);
 
     try {
       const result = await generateEducationalScript({
-        promptText: data.promptText,
+        promptText: data.inputType === 'Question' ? data.promptText : undefined,
+        userProvidedScript: data.inputType === 'Script' ? data.userProvidedScript : undefined,
+        userProvidedAnswerText: data.inputType === 'Answer' ? data.userProvidedAnswerText : undefined,
         imageDataUri: uploadedImage,
         style: data.style,
         languageCode: selectedLanguage,
@@ -351,43 +386,110 @@ export function ScriptGenerationForm({ selectedLanguage }: ScriptGenerationFormP
             <PencilLine className="h-8 w-8 text-primary" />
             <CardTitle className="text-3xl">Create Your Story</CardTitle>
           </div>
-          <CardDescription>Enter a topic, paste a script, or upload an image. Then choose a style to generate your educational content.</CardDescription>
+          <CardDescription>Choose an input method, provide your content, and select a style to generate your educational story.</CardDescription>
         </CardHeader>
         <Form {...form}>
           <form onSubmit={form.handleSubmit(onSubmit)}>
-            <CardContent className="space-y-4">
-              <FormField
-                control={form.control}
-                name="promptText"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel className="text-lg">Your Prompt</FormLabel>
-                    <FormControl>
-                      <Textarea 
-                        placeholder="Ask a question (e.g., 'What is photosynthesis?'), paste a full script, or describe the topic you want to animate." 
-                        {...field} 
-                        className="text-base min-h-[120px]" 
-                      />
-                    </FormControl>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
-              
-              <div className="flex flex-wrap items-center gap-2">
-                  <Button type="button" variant="outline" onClick={() => imageInputRef.current?.click()}>
-                      <Upload className="mr-2 h-4 w-4" /> Upload Image
-                  </Button>
-                  <input type="file" ref={imageInputRef} accept="image/*" className="hidden" onChange={handleImageUpload} />
-                  
-                  <Button type="button" variant="outline" onClick={() => setIsCameraDialogOpen(true)}>
-                      <Camera className="mr-2 h-4 w-4" /> Take Photo
-                  </Button>
+            <CardContent className="space-y-6">
 
-                  <Button type="button" variant="outline" onClick={() => pdfInputRef.current?.click()}>
-                      <FileUp className="mr-2 h-4 w-4" /> Upload PDF
-                  </Button>
-                  <input type="file" ref={pdfInputRef} accept=".pdf" className="hidden" onChange={handlePdfUpload} />
+            <FormField
+              control={form.control}
+              name="inputType"
+              render={({ field }) => (
+                <FormItem className="space-y-3">
+                  <FormLabel className="text-lg">Input Method</FormLabel>
+                  <FormControl>
+                    <RadioGroup
+                      onValueChange={field.onChange}
+                      defaultValue={field.value}
+                      className="flex flex-col space-y-1 sm:flex-row sm:space-y-0 sm:space-x-4"
+                    >
+                      {inputTypes.map((type) => (
+                        <FormItem key={type} className="flex items-center space-x-3 space-y-0">
+                          <FormControl>
+                            <RadioGroupItem value={type} />
+                          </FormControl>
+                          <FormLabel className="font-normal text-base">
+                            {type === 'Question' && 'Ask a Question'}
+                            {type === 'Script' && 'Provide a Script'}
+                            {type === 'Answer' && 'Provide an Answer'}
+                          </FormLabel>
+                        </FormItem>
+                      ))}
+                    </RadioGroup>
+                  </FormControl>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+
+            <div>
+              {watchInputType === 'Question' && (
+                <FormField
+                  control={form.control}
+                  name="promptText"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel className="text-lg">Your Question or Topic</FormLabel>
+                      <FormControl>
+                        <Input placeholder="e.g., 'What is photosynthesis?' or 'Explain Newton's Laws'" {...field} className="text-base" />
+                      </FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+              )}
+
+              {watchInputType === 'Script' && (
+                <FormField
+                  control={form.control}
+                  name="userProvidedScript"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel className="text-lg">Your Script</FormLabel>
+                      <FormControl>
+                        <Textarea placeholder="Paste your full script here. The AI will refine it, add scene structure, and generate image prompts." {...field} className="text-base min-h-[150px]" />
+                      </FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+              )}
+
+              {watchInputType === 'Answer' && (
+                <FormField
+                  control={form.control}
+                  name="userProvidedAnswerText"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel className="text-lg">Your Answer Text</FormLabel>
+                      <FormControl>
+                        <Textarea placeholder="Paste a pre-written answer here. The AI will dramatize it into an engaging, story-driven script." {...field} className="text-base min-h-[150px]" />
+                      </FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+              )}
+            </div>
+
+              <div className="space-y-2">
+                <FormLabel className="text-lg">Add Visual Context (Optional)</FormLabel>
+                <div className="flex flex-wrap items-center gap-2">
+                    <Button type="button" variant="outline" onClick={() => imageInputRef.current?.click()}>
+                        <Upload className="mr-2 h-4 w-4" /> Upload Image
+                    </Button>
+                    <input type="file" ref={imageInputRef} accept="image/*" className="hidden" onChange={handleImageUpload} />
+                    
+                    <Button type="button" variant="outline" onClick={() => setIsCameraDialogOpen(true)}>
+                        <Camera className="mr-2 h-4 w-4" /> Take Photo
+                    </Button>
+
+                    <Button type="button" variant="outline" onClick={() => pdfInputRef.current?.click()}>
+                        <FileUp className="mr-2 h-4 w-4" /> Upload PDF
+                    </Button>
+                    <input type="file" ref={pdfInputRef} accept=".pdf" className="hidden" onChange={handlePdfUpload} />
+                </div>
               </div>
 
               {(uploadedImage || uploadedPdf) && (
