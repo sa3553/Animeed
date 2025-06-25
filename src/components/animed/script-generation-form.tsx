@@ -16,7 +16,7 @@ import { useToast } from '@/hooks/use-toast';
 import { generateEducationalScript, type GenerateEducationalScriptOutput, type Scene } from '@/ai/flows/generate-educational-script';
 import { generateVoiceOver } from '@/ai/flows/generate-voice-over-flow';
 import { generateSceneImage } from '@/ai/flows/generate-scene-image-flow';
-import { Loader2, PencilLine, Volume2, Image as ImageIcon, Film, CheckCircle, Video, Upload, Camera, FileUp, XCircle } from 'lucide-react';
+import { Loader2, PencilLine, Volume2, Image as ImageIcon, Film, CheckCircle, Video, Upload, Camera, FileUp, XCircle, Wand2, BotMessageSquare, FileText } from 'lucide-react';
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from '@/components/ui/accordion';
 import { CameraSnapshotDialog } from '@/components/animed/camera-snapshot-dialog';
 import { Input } from '../ui/input';
@@ -79,6 +79,7 @@ const SLIDESHOW_INTERVAL = 3000;
 
 export function ScriptGenerationForm({ selectedLanguage }: ScriptGenerationFormProps) {
   const [isGeneratingScript, setIsGeneratingScript] = useState(false);
+  const [isModifyingScript, setIsModifyingScript] = useState(false);
   const [isGeneratingImages, setIsGeneratingImages] = useState(false);
   const [isGeneratingAudio, setIsGeneratingAudio] = useState(false);
   const [isPreparingSlideshow, setIsPreparingSlideshow] = useState(false);
@@ -91,6 +92,7 @@ export function ScriptGenerationForm({ selectedLanguage }: ScriptGenerationFormP
   const [imagesGeneratedCount, setImagesGeneratedCount] = useState(0);
   const [currentSlideImageIndex, setCurrentSlideImageIndex] = useState<number | null>(null);
 
+  const [modificationPrompt, setModificationPrompt] = useState('');
   const [uploadedImage, setUploadedImage] = useState<string | null>(null);
   const [uploadedPdf, setUploadedPdf] = useState<File | null>(null);
   const [isCameraDialogOpen, setIsCameraDialogOpen] = useState(false);
@@ -144,8 +146,9 @@ export function ScriptGenerationForm({ selectedLanguage }: ScriptGenerationFormP
     toast({ title: "Image Captured!", description: "The photo from your camera has been attached." });
   };
   
-  const resetInputs = () => {
+  const resetForNewGeneration = () => {
     setIsGeneratingScript(false);
+    setIsModifyingScript(false);
     setIsGeneratingImages(false);
     setIsGeneratingAudio(false);
     setIsPreparingSlideshow(false);
@@ -159,13 +162,12 @@ export function ScriptGenerationForm({ selectedLanguage }: ScriptGenerationFormP
   };
   
   const constructFullTextFromScenes = (scenes: Scene[]): string => {
+    if (!scenes || scenes.length === 0) return "No script content generated.";
     return scenes.map(scene => {
-      const sceneTexts: string[] = [scene.title, scene.settingDescription];
-      scene.dialogueAndNarratorLines.forEach(line => {
-        sceneTexts.push(`${line.characterName}: ${line.line}`);
-      });
-      return sceneTexts.join('\n');
-    }).join('\n\n---\n\n');
+      const sceneHeader = `--- SCENE ${scene.sceneNumber}: ${scene.title} ---\nSetting: ${scene.settingDescription}`;
+      const dialogue = scene.dialogueAndNarratorLines.map(line => `${line.characterName}: ${line.line}`).join('\n');
+      return `${sceneHeader}\n\n${dialogue}`;
+    }).join('\n\n');
   };
 
   const handleGenerateVoice = async (scenes: Scene[]) => {
@@ -247,6 +249,30 @@ export function ScriptGenerationForm({ selectedLanguage }: ScriptGenerationFormP
       setTimeout(() => setIsPreparingSlideshow(false), 500); 
     }
   }, [storyboardScenes, toast]);
+  
+  const runGenerationPipeline = useCallback(async (result: GenerateEducationalScriptOutput | null, isModification = false) => {
+    if (!result) return;
+    
+    setScriptOutput(result);
+    toast({
+        title: isModification ? "Script Modified!" : "Script Generated!",
+        description: `${result.progress} (Language: ${selectedLanguage.toUpperCase()})`,
+    });
+    
+    if (result.scenes && result.scenes.length > 0) {
+        setStoryboardScenes(result.scenes.map(s => ({...s, imageGenerated: false, imageError: false })));
+        await handleGenerateSceneImages(result.scenes); 
+        await handleGenerateVoice(result.scenes); 
+        startSlideshow(); 
+    } else {
+        toast({
+            title: "No Scenes Generated",
+            description: "The script generation did not produce any scenes.",
+            variant: "default"
+        });
+        setIsPreparingSlideshow(false); 
+    }
+  }, [selectedLanguage, startSlideshow, toast]);
 
   useEffect(() => {
     let slideshowTimer: NodeJS.Timeout;
@@ -259,12 +285,11 @@ export function ScriptGenerationForm({ selectedLanguage }: ScriptGenerationFormP
       }, SLIDESHOW_INTERVAL);
     }
     return () => clearTimeout(slideshowTimer);
-  }, [currentSlideImageIndex, storyboardScenes, storyboardScenes.length, isPreparingSlideshow, isGeneratingAudio, isGeneratingImages, isGeneratingScript, isGeneratingMp4]);
+  }, [currentSlideImageIndex, storyboardScenes, isPreparingSlideshow, isGeneratingAudio, isGeneratingImages, isGeneratingScript, isGeneratingMp4]);
 
   const onSubmit: SubmitHandler<FormValues> = async (data) => {
-    resetInputs();
+    resetForNewGeneration();
     setIsGeneratingScript(true);
-
     try {
       const result = await generateEducationalScript({
         promptText: data.inputType === 'Question' ? data.promptText : undefined,
@@ -274,40 +299,50 @@ export function ScriptGenerationForm({ selectedLanguage }: ScriptGenerationFormP
         style: data.style,
         languageCode: selectedLanguage,
       });
-      setScriptOutput(result);
-      toast({
-        title: "Script Generated!",
-        description: `${result.progress} (Language: ${selectedLanguage.toUpperCase()})`,
-      });
-      setIsGeneratingScript(false); 
-
-      if (result.scenes && result.scenes.length > 0) {
-        setStoryboardScenes(result.scenes.map(s => ({...s, imageGenerated: false, imageError: false })));
-        await handleGenerateSceneImages(result.scenes); 
-        await handleGenerateVoice(result.scenes); 
-        startSlideshow(); 
-      } else {
-        toast({
-          title: "No Scenes Generated",
-          description: "The script generation did not produce any scenes.",
-          variant: "default"
-        });
-        setIsPreparingSlideshow(false); 
-      }
+      setIsGeneratingScript(false);
+      await runGenerationPipeline(result);
     } catch (error) {
-      console.error("Error during generation pipeline:", error);
+      console.error("Error during script generation:", error);
       toast({
         title: "Generation Error",
         description: (error as Error).message || "An error occurred during the generation process.",
         variant: "destructive",
       });
       setIsGeneratingScript(false);
-      setIsGeneratingImages(false);
-      setIsGeneratingAudio(false);
-      setIsPreparingSlideshow(false);
     }
   };
   
+  const handleModifyScript = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!modificationPrompt.trim() || !scriptOutput) return;
+
+    setIsModifyingScript(true);
+    // Clear previous assets before regenerating
+    setAudioUrl(null);
+    setMp4VideoUrl(null);
+    setCurrentSlideImageIndex(null);
+
+    try {
+        const result = await generateEducationalScript({
+            existingScriptJson: JSON.stringify(scriptOutput),
+            modificationRequest: modificationPrompt,
+            style: form.getValues('style'),
+            languageCode: selectedLanguage,
+        });
+        await runGenerationPipeline(result, true);
+    } catch (error) {
+        console.error("Error modifying script:", error);
+        toast({
+            title: "Modification Error",
+            description: (error as Error).message || "An error occurred while modifying the script.",
+            variant: "destructive",
+        });
+    } finally {
+        setIsModifyingScript(false);
+        setModificationPrompt('');
+    }
+  };
+
   const handleGenerateMp4 = async () => {
     if (!scriptOutput || !audioUrl || storyboardScenes.length === 0 || !storyboardScenes.every(s => s.imageDataUri)) {
       toast({
@@ -361,15 +396,19 @@ export function ScriptGenerationForm({ selectedLanguage }: ScriptGenerationFormP
     }
   };
 
-  const isLoadingPipeline = isGeneratingScript || isGeneratingImages || isGeneratingAudio || isPreparingSlideshow;
-  const isLoading = isLoadingPipeline || isGeneratingMp4;
+  const isLoadingPipeline = isGeneratingImages || isGeneratingAudio || isPreparingSlideshow;
+  const isGenerating = isGeneratingScript || isModifyingScript;
+  const isLoading = isGenerating || isLoadingPipeline || isGeneratingMp4;
+  
   const totalScenes = scriptOutput?.scenes?.length || 0;
   const currentSlideData = currentSlideImageIndex !== null && storyboardScenes.length > 0 ? storyboardScenes[currentSlideImageIndex] : null;
-  const allCoreAssetsGenerated = scriptOutput && audioUrl && storyboardScenes.length > 0 && storyboardScenes.every(s => s.imageGenerated || s.imageError) && !isLoadingPipeline;
+  const allCoreAssetsGenerated = scriptOutput && audioUrl && storyboardScenes.length > 0 && storyboardScenes.every(s => s.imageGenerated || s.imageError) && !isLoadingPipeline && !isGenerating;
 
   let buttonText = 'Generate Story Content';
   if (isGeneratingScript) {
     buttonText = 'Generating Script...';
+  } else if (isModifyingScript) {
+    buttonText = 'Modifying Script...';
   } else if (isGeneratingImages) {
     buttonText = `Generating Images (${imagesGeneratedCount}/${totalScenes})...`;
   } else if (isGeneratingAudio) {
@@ -542,14 +581,14 @@ export function ScriptGenerationForm({ selectedLanguage }: ScriptGenerationFormP
             </CardContent>
             <CardFooter className="flex-col space-y-4">
                 <Button type="submit" disabled={isLoading} size="lg" className="w-full text-lg">
-                    {isLoadingPipeline && <Loader2 className="mr-2 h-5 w-5 animate-spin" />}
+                    {isGenerating && <Loader2 className="mr-2 h-5 w-5 animate-spin" />}
                     {buttonText}
                 </Button>
                 {allCoreAssetsGenerated && (
                   <Button 
                     type="button" 
                     onClick={handleGenerateMp4} 
-                    disabled={isGeneratingMp4 || isLoadingPipeline} 
+                    disabled={isGeneratingMp4 || isLoadingPipeline || isGenerating} 
                     size="lg" 
                     className="w-full text-lg"
                     variant="outline"
@@ -654,6 +693,56 @@ export function ScriptGenerationForm({ selectedLanguage }: ScriptGenerationFormP
                     </CardContent>
                 )}
             </Card>
+
+            <Card className="shadow-lg">
+                <CardHeader>
+                    <div className="flex items-center gap-3">
+                        <FileText className="h-7 w-7 text-primary"/>
+                        <CardTitle className="text-xl font-headline">Generated Script Text</CardTitle>
+                    </div>
+                    <CardDescription>Review the full text generated by the AI.</CardDescription>
+                </CardHeader>
+                <CardContent>
+                    <Textarea 
+                        readOnly 
+                        className="w-full h-64 text-sm bg-muted/30" 
+                        value={constructFullTextFromScenes(scriptOutput.scenes)}
+                    />
+                </CardContent>
+            </Card>
+
+            <Card className="shadow-lg">
+                <CardHeader>
+                    <div className="flex items-center gap-3">
+                        <BotMessageSquare className="h-7 w-7 text-primary"/>
+                        <CardTitle className="text-xl font-headline">Modify Your Script</CardTitle>
+                    </div>
+                    <CardDescription>Request changes to the script above, like in a chat.</CardDescription>
+                </CardHeader>
+                <form onSubmit={handleModifyScript}>
+                    <CardContent>
+                        <div className="relative">
+                            <Textarea 
+                                placeholder="e.g., 'Make the explanation simpler' or 'Add a friendly robot character named Sparky'"
+                                value={modificationPrompt}
+                                onChange={(e) => setModificationPrompt(e.target.value)}
+                                className="pr-20"
+                                disabled={isLoading}
+                            />
+                            <Button 
+                                type="submit" 
+                                size="sm" 
+                                className="absolute right-2.5 top-1/2 -translate-y-1/2"
+                                disabled={isLoading || !modificationPrompt.trim()}
+                            >
+                                {isModifyingScript ? <Loader2 className="h-4 w-4 animate-spin"/> : <Wand2 className="h-4 w-4" />}
+                                <span className="ml-2 hidden sm:inline">Modify</span>
+                            </Button>
+                        </div>
+                    </CardContent>
+                </form>
+            </Card>
+
         </div>
       )}
     </>

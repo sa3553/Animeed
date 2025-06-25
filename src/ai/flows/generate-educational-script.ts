@@ -26,6 +26,8 @@ const GenerateEducationalScriptInputSchema = z.object({
       'The story style, such as Pushpa, Baahubali, Sci-fi, Anime, or Mythological. This style MUST heavily influence the output.'
     ),
   languageCode: z.string().describe('The ISO 639-1 code for the desired language of the script text (e.g., "en", "te"). Image prompts should remain in English.'),
+  existingScriptJson: z.string().optional().describe('The full JSON of the previously generated script, to be modified.'),
+  modificationRequest: z.string().optional().describe('A user request to modify the existing script (e.g., "make it simpler", "add a character").'),
 });
 export type GenerateEducationalScriptInput = z.infer<
   typeof GenerateEducationalScriptInputSchema
@@ -78,7 +80,13 @@ The user will provide the following context. You MUST use this information to ge
 - Preferred Story Style: {{{style}}} (e.g., Pushpa, Baahubali, Sci-fi, Anime, Mythological)
 - Desired Language for Script Text: {{{languageCode}}}
 
-The user has provided the following inputs. Adapt your process accordingly.
+{{#if modificationRequest}}
+Your task: Take the provided 'existingScriptJson' and modify it based on the user's request: """{{{modificationRequest}}}""".
+Adhere to the original style '{{{style}}}' and language '{{{languageCode}}}'. The core educational content should be preserved but refined as requested. Re-generate the entire script structure with the changes incorporated. Do NOT just output the changes, output the full new script in the required JSON format.
+Existing script to modify:
+{{{existingScriptJson}}}
+{{else}}
+The user has provided the following inputs. Adapt your process accordingly to generate a NEW script from scratch.
 {{#if promptText}}
 - User's Question/Topic: """{{{promptText}}}"""
   Your task: Generate a complete script from this question/topic. Break down the concept into a simple, step-by-step story.
@@ -124,6 +132,7 @@ For EACH scene (aim for 7 to 12 scenes total, or fewer if the scenes are excepti
 6.  'imagePrompt': A concise but descriptive prompt IN ENGLISH for an AI image generator for THIS scene. Example for 'Anime' style: "Anime style for kids, a friendly robot explaining to a curious girl why the sky is blue, with a simple colorful diagram in the background." The prompt MUST reflect the user's chosen {{{style}}}.
 
 The ENTIRE output must be a single JSON object adhering to the output schema.
+{{/if}}
   `,
 });
 
@@ -134,7 +143,7 @@ const generateEducationalScriptFlow = ai.defineFlow(
     outputSchema: GenerateEducationalScriptOutputSchema,
   },
   async input => {
-    if (!input.promptText && !input.imageDataUri && !input.userProvidedScript && !input.userProvidedAnswerText) {
+    if (!input.promptText && !input.imageDataUri && !input.userProvidedScript && !input.userProvidedAnswerText && !input.modificationRequest) {
         throw new Error("No content input provided. Please enter a prompt, provide an image, or fill in the script/answer fields.");
     }
 
