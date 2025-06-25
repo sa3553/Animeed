@@ -1,51 +1,95 @@
-
-// This is a placeholder API route.
-// You will need to implement the actual video generation logic here
-// using an external service (like an AI Video API) or a library (like FFmpeg).
-
 import { NextResponse, type NextRequest } from 'next/server';
+import Creatomate from 'creatomate';
 
-// A dummy MP4 video URL for placeholder purposes
-const DUMMY_VIDEO_URL = "https://test-videos.co.uk/vids/bigbuckbunny/mp4/h264/360/Big_Buck_Bunny_360_10s_1MB.mp4";
+// This API route starts the video generation process using Creatomate.
+// It creates a video composition from the provided scenes and audio,
+// then starts a render and returns the render ID to the frontend.
+
+const SCENE_DURATION_SECONDS = 7;
 
 export async function POST(request: NextRequest) {
   try {
+    const apiKey = process.env.CREATOMATE_API_KEY;
+    if (!apiKey) {
+      throw new Error('CREATOMATE_API_KEY is not set in the environment variables.');
+    }
+
     const body = await request.json();
-    const { scenes, audioDataUri, storyTitle, languageCode, style } = body;
+    const { scenes, audioDataUri, storyTitle } = body;
 
-    // Log the received data (for debugging purposes on your server)
-    console.log("Received data for MP4 generation:");
-    console.log("Story Title:", storyTitle);
-    console.log("Language Code:", languageCode);
-    console.log("Style:", style);
-    console.log("Number of Scenes:", scenes?.length);
-    // console.log("Audio Data URI (first 100 chars):", audioDataUri?.substring(0, 100));
-    // console.log("First Scene Prompt:", scenes?.[0]?.imagePrompt);
-    // console.log("First Scene Image Data URI (first 100 chars):", scenes?.[0]?.imageDataUri?.substring(0, 100));
+    if (!scenes || !Array.isArray(scenes) || scenes.length === 0 || !audioDataUri) {
+      return NextResponse.json({ message: 'Missing required data: scenes and audioDataUri are required.' }, { status: 400 });
+    }
 
+    const client = new Creatomate.Client(apiKey);
 
-    // ** THIS IS WHERE YOUR ACTUAL VIDEO GENERATION LOGIC WILL GO **
-    // 1. Choose an AI video generation service API or a library like FFmpeg.
-    // 2. If using an API:
-    //    - Make authenticated requests to the service.
-    //    - Pass the script (derived from scenes), image data, audio data, style, etc.
-    //    - Handle asynchronous responses (polling, webhooks).
-    //    - Retrieve the generated MP4 URL.
-    // 3. If using FFmpeg (or similar server-side library):
-    //    - Decode data URIs to files on the server.
-    //    - Use FFmpeg commands to combine images (as a sequence) and the audio.
-    //    - Add transitions, text overlays if desired.
-    //    - Encode to MP4.
-    //    - Upload the MP4 to a storage service (e.g., Firebase Storage) and get a public URL.
-    //
-    // For now, we'll simulate a delay and return a dummy URL.
+    const videoDuration = scenes.length * SCENE_DURATION_SECONDS;
+
+    const source = new Creatomate.Source({
+      outputFormat: 'mp4',
+      width: 1080,
+      height: 1920, // Vertical video format
+      duration: videoDuration,
+      elements: [
+        // Add full audio track
+        new Creatomate.Audio({
+          source: audioDataUri,
+          duration: videoDuration,
+        }),
+        // Add title card
+        new Creatomate.Composition({
+            duration: SCENE_DURATION_SECONDS,
+            elements: [
+                new Creatomate.Text({
+                    text: storyTitle,
+                    fontFamily: 'Poppins',
+                    fontWeight: '700',
+                    y: '50%',
+                    width: '90%',
+                    x: '50%',
+                    height: '80%',
+                    xAlignment: '50%',
+                    yAlignment: '50%',
+                    fillColor: '#ffffff',
+                }),
+                 new Creatomate.Rectangle({
+                    width: '100%',
+                    height: '100%',
+                    fillColor: 'rgba(0,0,0,0.6)',
+                }),
+                new Creatomate.Image({
+                    source: scenes[0].imageDataUri, // Use first image as background
+                    width: '100%',
+                    height: '100%',
+                }),
+            ]
+        }),
+        // Add scenes
+        ...scenes.map((scene, index) => {
+          return new Creatomate.Image({
+            track: 2,
+            time: (index + 1) * SCENE_DURATION_SECONDS,
+            duration: SCENE_DURATION_SECONDS,
+            source: scene.imageDataUri,
+            // Simple zoom-in animation for engagement
+            animations: [
+              new Creatomate.Scale({
+                startScale: '100%',
+                endScale: '110%',
+                easing: 'linear',
+              }),
+            ],
+          });
+        }),
+      ],
+    });
+
+    const renders = await client.render({ source });
+    const renderId = renders[0].id;
+
+    console.log(`Started video render with ID: ${renderId}`);
     
-    await new Promise(resolve => setTimeout(resolve, 5000)); // Simulate 5 seconds of processing
-
-    // In a real implementation, this would be the URL of the actually generated video
-    const generatedVideoUrl = DUMMY_VIDEO_URL; 
-
-    return NextResponse.json({ videoUrl: generatedVideoUrl, message: "Video processed successfully (placeholder)." });
+    return NextResponse.json({ renderId, message: 'Video rendering started successfully.' });
 
   } catch (error) {
     console.error("Error in /api/generate-video:", error);
@@ -53,5 +97,3 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ message: `Failed to process video: ${errorMessage}` }, { status: 500 });
   }
 }
-
-    

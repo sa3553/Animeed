@@ -1,7 +1,7 @@
 
 "use client";
 
-import { useState, useRef, useCallback } from 'react';
+import { useState, useRef, useCallback, useEffect } from 'react';
 import Image from 'next/image';
 import { useForm, type SubmitHandler } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -75,6 +75,7 @@ export function ScriptGenerationForm({ selectedLanguage }: ScriptGenerationFormP
   const [isLoading, setIsLoading] = useState(false);
   const [loadingMessage, setLoadingMessage] = useState('');
   const [mp4VideoUrl, setMp4VideoUrl] = useState<string | null>(null);
+  const [renderId, setRenderId] = useState<string | null>(null);
   
   const [uploadedImage, setUploadedImage] = useState<string | null>(null);
   const [uploadedPdf, setUploadedPdf] = useState<File | null>(null);
@@ -97,6 +98,50 @@ export function ScriptGenerationForm({ selectedLanguage }: ScriptGenerationFormP
   });
 
   const watchInputType = form.watch('inputType');
+
+  // Polling effect for video status
+  useEffect(() => {
+    if (!renderId) return;
+
+    const interval = setInterval(async () => {
+        try {
+            const response = await fetch(`/api/get-video-status/${renderId}`);
+            if (!response.ok) {
+                throw new Error('Failed to fetch video status');
+            }
+            const data = await response.json();
+            
+            setLoadingMessage(`Rendering video... (Status: ${data.status})`);
+
+            if (data.status === 'succeeded') {
+                setMp4VideoUrl(data.url);
+                setRenderId(null); // Stop polling
+                setIsLoading(false);
+                setLoadingMessage('');
+                toast({
+                    title: "Your Video is Ready!",
+                    description: "The video has been successfully rendered.",
+                });
+                clearInterval(interval);
+            } else if (data.status === 'failed') {
+                throw new Error(data.error_message || 'Video rendering failed.');
+            }
+        } catch (error) {
+            console.error("Polling error:", error);
+            toast({
+                title: "Rendering Error",
+                description: (error as Error).message,
+                variant: "destructive",
+            });
+            setRenderId(null);
+            setIsLoading(false);
+            setLoadingMessage('');
+            clearInterval(interval);
+        }
+    }, 5000); // Poll every 5 seconds
+
+    return () => clearInterval(interval);
+  }, [renderId, toast]);
 
   const handleImageUpload = (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
@@ -131,6 +176,7 @@ export function ScriptGenerationForm({ selectedLanguage }: ScriptGenerationFormP
 
   const onSubmit: SubmitHandler<FormValues> = async (data) => {
     setMp4VideoUrl(null);
+    setRenderId(null);
     setIsLoading(true);
     setLoadingMessage('Starting generation...');
 
@@ -160,8 +206,7 @@ export function ScriptGenerationForm({ selectedLanguage }: ScriptGenerationFormP
             return { ...scene, imageDataUri: imageResult.imageDataUri };
           } catch (e) {
             console.error(`Failed to generate image for scene ${scene.sceneNumber}`, e);
-            // Return with a placeholder on error for a specific image
-            return { ...scene, imageDataUri: 'https://placehold.co/600x400.png?text=Error' };
+            return { ...scene, imageDataUri: 'https://placehold.co/1080x1920.png?text=Error' };
           }
         })
       );
@@ -171,9 +216,7 @@ export function ScriptGenerationForm({ selectedLanguage }: ScriptGenerationFormP
       setLoadingMessage('Step 3/4: Generating voice-over...');
       const allDialogueLines = scenesWithImages.flatMap(scene => scene.dialogueAndNarratorLines);
       if (allDialogueLines.length === 0) {
-        // If there's no dialogue, we can't generate audio, but we can still make a silent video.
-        toast({ title: "No Dialogue Found", description: "Skipping audio generation.", variant: "default" });
-        // Set a dummy audio URL or handle this case in the video generation API
+        throw new Error("Cannot generate a video without any dialogue or narration.");
       }
       
       const voiceResult = await generateVoiceOver({
@@ -183,31 +226,25 @@ export function ScriptGenerationForm({ selectedLanguage }: ScriptGenerationFormP
       toast({ title: "Voice-over Ready!", description: "Final step: assembling the video."});
 
 
-      // 4. Generate Video (Placeholder)
-      setLoadingMessage('Step 4/4: Assembling the final video...');
+      // 4. Start Video Generation
+      setLoadingMessage('Step 4/4: Initializing video render...');
       const response = await fetch('/api/generate-video', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           scenes: scenesWithImages.map(s => ({ imageDataUri: s.imageDataUri })),
           audioDataUri: voiceResult.audioDataUri,
-          storyTitle: scriptResult.storyTitle,
-          languageCode: selectedLanguage,
-          style: data.style,
+          storyTitle: scriptResult.storyTitle
         }),
       });
 
       if (!response.ok) {
         const errorData = await response.json();
-        throw new Error(errorData.message || `Failed to generate MP4: ${response.statusText}`);
+        throw new Error(errorData.message || `Failed to start video render: ${response.statusText}`);
       }
 
       const videoResult = await response.json();
-      setMp4VideoUrl(videoResult.videoUrl);
-      toast({
-        title: "Your Video is Ready!",
-        description: "The video has been generated successfully (using a placeholder).",
-      });
+      setRenderId(videoResult.renderId); // This will trigger the polling useEffect
 
     } catch (error) {
       console.error("Error during video generation pipeline:", error);
@@ -216,7 +253,6 @@ export function ScriptGenerationForm({ selectedLanguage }: ScriptGenerationFormP
         description: (error as Error).message || "An error occurred during the generation process.",
         variant: "destructive",
       });
-    } finally {
       setIsLoading(false);
       setLoadingMessage('');
     }
@@ -411,7 +447,6 @@ export function ScriptGenerationForm({ selectedLanguage }: ScriptGenerationFormP
                         Your browser does not support the video tag.
                         <a href={mp4VideoUrl} download target="_blank" rel="noopener noreferrer">Download Video</a>
                     </video>
-                    <p className="text-sm text-muted-foreground mt-2">This is currently a placeholder video. The actual MP4 generation logic would be implemented in <code>/api/generate-video</code>.</p>
                 </div>
             </CardContent>
         </Card>
