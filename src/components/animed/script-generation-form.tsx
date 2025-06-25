@@ -232,7 +232,7 @@ export function ScriptGenerationForm({ selectedLanguage }: ScriptGenerationFormP
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          scenes: scenesWithImages.map(s => ({ imageDataUri: s.imageDataUri })),
+          scenes: scenesWithImages,
           audioDataUri: voiceResult.audioDataUri,
           storyTitle: scriptResult.storyTitle
         }),
