@@ -79,9 +79,15 @@ const generateVideoFlow = ai.defineFlow(
     }
     const client = new Creatomate.Client(apiKey);
     
+    const finalDuration = TITLE_CARD_DURATION_SECONDS + scenesWithImages.reduce((total, scene) => {
+        const duration = typeof scene.durationInSeconds === 'number' && scene.durationInSeconds > 0 ? scene.durationInSeconds : 5;
+        return total + duration;
+    }, 0);
+
     const elements: (Creatomate.Image | Creatomate.Audio | Creatomate.Text | Creatomate.Rectangle)[] = [
       new Creatomate.Audio({
         source: voiceResult.audioDataUri,
+        duration: finalDuration,
       }),
     ];
 
@@ -136,11 +142,6 @@ const generateVideoFlow = ai.defineFlow(
         fillColor: '#ffffff',
     }));
     
-    const finalDuration = TITLE_CARD_DURATION_SECONDS + scenesWithImages.reduce((total, scene) => {
-        const duration = typeof scene.durationInSeconds === 'number' && scene.durationInSeconds > 0 ? scene.durationInSeconds : 5;
-        return total + duration;
-    }, 0);
-
     const source = new Creatomate.Source({
       outputFormat: 'mp4',
       width: 1080,
@@ -149,11 +150,26 @@ const generateVideoFlow = ai.defineFlow(
       elements: elements,
     });
 
-    const renders = await client.render({ source });
-
-    return {
-      renderId: renders[0].id,
-      message: 'Video rendering started successfully.',
-    };
+    try {
+        const renders = await client.render({ source });
+        return {
+          renderId: renders[0].id,
+          message: 'Video rendering started successfully.',
+        };
+    } catch (error) {
+        console.error("Error calling Creatomate render API:", JSON.stringify(error, null, 2));
+        let errorMessage = "An unknown error occurred during video rendering.";
+        if (error instanceof Error) {
+            errorMessage = error.message;
+        } else if (typeof error === 'object' && error !== null) {
+            const errObj = error as any;
+             if (Array.isArray(errObj) && errObj[0]?.message) {
+                errorMessage = errObj[0].message;
+            } else {
+                errorMessage = errObj.message || errObj.hint || JSON.stringify(errObj);
+            }
+        }
+        throw new Error(`Video rendering failed: ${errorMessage}`);
+    }
   }
 );
