@@ -108,16 +108,27 @@ const generateVoiceOverFlow = ai.defineFlow(
     }
 
     // Call the Gemini TTS model with the dynamically created config.
-    const { media } = await ai.generate({
-        model: googleAI.model('gemini-2.5-flash-preview-tts'),
-        config: {
-            responseModalities: ['AUDIO'],
-            speechConfig,
-            // Note: Gemini TTS models may not support all language codes.
-            // The 'languageCode' from the input is noted, but the API may default to English if the code is unsupported.
-        },
-        prompt: ttsPrompt,
-    });
+    let media;
+    try {
+        const result = await ai.generate({
+            model: googleAI.model('gemini-2.5-flash-preview-tts'),
+            config: {
+                responseModalities: ['AUDIO'],
+                speechConfig,
+                // Note: Gemini TTS models may not support all language codes.
+                // The 'languageCode' from the input is noted, but the API may default to English if the code is unsupported.
+            },
+            prompt: ttsPrompt,
+        });
+        media = result.media;
+    } catch (error) {
+        if (error instanceof Error && (error.message.includes('429') || error.message.includes('Too Many Requests') || error.message.includes('quota'))) {
+            throw new Error('Text-to-Speech quota exceeded. You may have hit the free tier daily limit. Please check your API plan and billing details with the cloud provider.');
+        }
+        // Re-throw other types of errors
+        console.error("Error during TTS generation:", error);
+        throw new Error('An unexpected error occurred during voice-over generation.');
+    }
 
     if (!media) {
       throw new Error('TTS generation failed: no media was returned.');
