@@ -1,7 +1,7 @@
 
 'use server';
 /**
- * @fileOverview An AI agent that orchestrates the entire video generation process.
+ * @fileOverview An AI agent that orchestrates the entire video generation process by uploading assets first.
  *
  * - generateVideo - The main orchestration function.
  */
@@ -20,11 +20,25 @@ import {
   type Scene,
 } from '@/ai/schemas';
 
-interface SceneWithImage extends Scene {
-  imageDataUri?: string;
+interface SceneWithImageUrl extends Scene {
+  imageUrl?: string;
 }
 
 const TITLE_CARD_DURATION_SECONDS = 7;
+
+// Helper to convert a data URI to a buffer and get its content type
+function dataUriToBuffer(dataUri: string): { buffer: Buffer; contentType: string } {
+    const regex = /^data:(.+);base64,(.*)$/;
+    const matches = dataUri.match(regex);
+    if (!matches || matches.length < 3) {
+        throw new Error('Invalid data URI format');
+    }
+    const contentType = matches[1];
+    const base64Data = matches[2];
+    const buffer = Buffer.from(base64Data, 'base64');
+    return { buffer, contentType };
+}
+
 
 export async function generateVideo(
   input: GenerateVideoInput
@@ -39,6 +53,13 @@ const generateVideoFlow = ai.defineFlow(
     outputSchema: GenerateVideoOutputSchema,
   },
   async (input) => {
+    // Step 0: Initialize Creatomate Client
+    const apiKey = process.env.CREATOMATE_API_KEY;
+    if (!apiKey) {
+      throw new Error('CREATOMATE_API_KEY is not set in the environment variables.');
+    }
+    const client = new Creatomate.Client(apiKey);
+    
     // Step 1: Generate Script
     console.log('Generating script...');
     const scriptResult = await generateEducationalScript(input);
@@ -46,23 +67,26 @@ const generateVideoFlow = ai.defineFlow(
       throw new Error('Script generation failed or produced no scenes.');
     }
 
-    // Step 2: Generate Images
-    console.log(`Generating ${scriptResult.scenes.length} scene images...`);
-    const scenesWithImages: SceneWithImage[] = await Promise.all(
+    // Step 2: Generate and Upload Images
+    console.log(`Generating and uploading ${scriptResult.scenes.length} scene images...`);
+    const scenesWithUrls: SceneWithImageUrl[] = await Promise.all(
       scriptResult.scenes.map(async (scene) => {
         try {
           const imageResult = await generateSceneImage({ imagePrompt: scene.imagePrompt });
-          return { ...scene, imageDataUri: imageResult.imageDataUri };
+          const { buffer, contentType } = dataUriToBuffer(imageResult.imageDataUri);
+          const imageUrl = await client.upload(buffer, { contentType });
+          return { ...scene, imageUrl: imageUrl };
         } catch (e) {
-          console.error(`Failed to generate image for scene ${scene.sceneNumber}`, e);
-          return { ...scene, imageDataUri: 'https://placehold.co/1080x1920.png?text=Error' };
+          console.error(`Failed to generate or upload image for scene ${scene.sceneNumber}`, e);
+          // Use a direct placeholder URL instead of a data URI
+          return { ...scene, imageUrl: 'https://placehold.co/1080x1920.png' };
         }
       })
     );
 
-    // Step 3: Generate Audio
-    console.log('Generating voice-over...');
-    const allDialogueLines = scenesWithImages.flatMap(scene => scene.dialogueAndNarratorLines);
+    // Step 3: Generate and Upload Audio
+    console.log('Generating and uploading voice-over...');
+    const allDialogueLines = scenesWithUrls.flatMap(scene => scene.dialogueAndNarratorLines);
     if (allDialogueLines.length === 0) {
       throw new Error('Cannot generate a video without any dialogue or narration.');
     }
@@ -70,35 +94,34 @@ const generateVideoFlow = ai.defineFlow(
       dialogueLines: allDialogueLines,
       languageCode: input.languageCode,
     });
-
-    // Step 4: Assemble and Render Video with Creatomate
-    console.log('Assembling and rendering video...');
-    const apiKey = process.env.CREATOMATE_API_KEY;
-    if (!apiKey) {
-      throw new Error('CREATOMATE_API_KEY is not set in the environment variables.');
-    }
-    const client = new Creatomate.Client(apiKey);
     
-    const finalDuration = TITLE_CARD_DURATION_SECONDS + scenesWithImages.reduce((total, scene) => {
+    const { buffer: audioBuffer, contentType: audioContentType } = dataUriToBuffer(voiceResult.audioDataUri);
+    const audioUrl = await client.upload(audioBuffer, { contentType: audioContentType });
+    console.log('Voice-over uploaded.');
+
+    // Step 4: Assemble and Render Video with Creatomate using URLs
+    console.log('Assembling and rendering video with asset URLs...');
+    
+    const finalDuration = TITLE_CARD_DURATION_SECONDS + scenesWithUrls.reduce((total, scene) => {
         const duration = typeof scene.durationInSeconds === 'number' && scene.durationInSeconds > 0 ? scene.durationInSeconds : 5;
         return total + duration;
     }, 0);
 
     const elements: (Creatomate.Image | Creatomate.Audio | Creatomate.Text | Creatomate.Rectangle)[] = [
       new Creatomate.Audio({
-        source: voiceResult.audioDataUri,
+        source: audioUrl,
         duration: finalDuration,
       }),
     ];
 
     let currentTime = TITLE_CARD_DURATION_SECONDS;
-    scenesWithImages.forEach((scene) => {
+    scenesWithUrls.forEach((scene) => {
         const duration = typeof scene.durationInSeconds === 'number' && scene.durationInSeconds > 0 ? scene.durationInSeconds : 5;
         elements.push(new Creatomate.Image({
             track: 1,
             time: currentTime,
             duration: duration,
-            source: scene.imageDataUri || 'https://placehold.co/1080x1920.png?text=Missing+Image',
+            source: scene.imageUrl || 'https://placehold.co/1080x1920.png',
             animations: [
               new Creatomate.Scale({
                 startScale: '100%',
@@ -114,7 +137,7 @@ const generateVideoFlow = ai.defineFlow(
         track: 2,
         time: 0,
         duration: TITLE_CARD_DURATION_SECONDS,
-        source: scenesWithImages[0]?.imageDataUri || 'https://placehold.co/1080x1920.png?text=Title+Background',
+        source: scenesWithUrls[0]?.imageUrl || 'https://placehold.co/1080x1920.png',
     }));
     
     elements.push(new Creatomate.Rectangle({
@@ -157,6 +180,7 @@ const generateVideoFlow = ai.defineFlow(
           message: 'Video rendering started successfully.',
         };
     } catch (error) {
+        // This catch block is much more likely to have useful info now
         console.error("Error calling Creatomate render API:", JSON.stringify(error, null, 2));
         let errorMessage = "An unknown error occurred during video rendering.";
         if (error instanceof Error) {
