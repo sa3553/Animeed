@@ -295,7 +295,7 @@ export function ScriptGenerationForm({ selectedLanguage }: ScriptGenerationFormP
         promptText: data.inputType === 'Question' ? data.promptText : undefined,
         userProvidedScript: data.inputType === 'Script' ? data.userProvidedScript : undefined,
         userProvidedAnswerText: data.inputType === 'Answer' ? data.userProvidedAnswerText : undefined,
-        imageDataUri: uploadedImage,
+        imageDataUri: uploadedImage || undefined,
         style: data.style,
         languageCode: selectedLanguage,
       });
