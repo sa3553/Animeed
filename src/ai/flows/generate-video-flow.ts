@@ -70,42 +70,58 @@ const generateVideoFlow = ai.defineFlow(
       })
     );
 
-    // Step 3: Generate Audio
-    console.log('Generating voice-over...');
+    // Step 3: Generate Audio (with fallback to subtitles)
+    console.log('Attempting to generate voice-over...');
     const allDialogueLines = scenesWithImageUris.flatMap(scene => scene.dialogueAndNarratorLines);
-    if (allDialogueLines.length === 0) {
-      throw new Error('Cannot generate a video without any dialogue or narration.');
+    
+    let audioUrl: string | null = null;
+    let useSubtitles = false;
+
+    if (allDialogueLines.length > 0) {
+        try {
+            const voiceResult = await generateVoiceOver({
+                dialogueLines: allDialogueLines,
+                languageCode: input.languageCode,
+            });
+            audioUrl = voiceResult.audioDataUri;
+        } catch (error) {
+            if (error instanceof Error && error.message.includes('quota')) {
+                console.warn('Voice-over quota exceeded. Falling back to video with subtitles.');
+                useSubtitles = true;
+            } else {
+                // For other errors, re-throw to fail the process
+                throw error;
+            }
+        }
+    } else {
+        console.log('No dialogue found in script. Video will be generated without audio or subtitles.');
     }
-    const voiceResult = await generateVoiceOver({
-      dialogueLines: allDialogueLines,
-      languageCode: input.languageCode,
-    });
+
+    // Step 4: Assemble and Render Video
+    console.log('Assembling and rendering video...');
     
-    // Use the generated audio data URI directly
-    const audioUrl = voiceResult.audioDataUri;
+    const sceneDurations = scenesWithImageUris.map(scene => 
+        typeof scene.durationInSeconds === 'number' && scene.durationInSeconds > 0 ? scene.durationInSeconds : 5
+    );
+    const totalSceneDuration = sceneDurations.reduce((total, duration) => total + duration, 0);
+    const finalDuration = TITLE_CARD_DURATION_SECONDS + totalSceneDuration;
 
+    const elements: (Creatomate.Image | Creatomate.Audio | Creatomate.Text | Creatomate.Rectangle)[] = [];
 
-    // Step 4: Assemble and Render Video with Creatomate using data URIs
-    console.log('Assembling and rendering video with asset data URIs...');
-    
-    const finalDuration = TITLE_CARD_DURATION_SECONDS + scenesWithImageUris.reduce((total, scene) => {
-        const duration = typeof scene.durationInSeconds === 'number' && scene.durationInSeconds > 0 ? scene.durationInSeconds : 5;
-        return total + duration;
-    }, 0);
+    if (audioUrl && !useSubtitles) {
+        elements.push(new Creatomate.Audio({
+            source: audioUrl,
+            duration: finalDuration,
+        }));
+    }
 
-    const elements: (Creatomate.Image | Creatomate.Audio | Creatomate.Text | Creatomate.Rectangle)[] = [
-      new Creatomate.Audio({
-        source: audioUrl,
-        duration: finalDuration,
-      }),
-    ];
-
-    let currentTime = TITLE_CARD_DURATION_SECONDS;
-    scenesWithImageUris.forEach((scene) => {
-        const duration = typeof scene.durationInSeconds === 'number' && scene.durationInSeconds > 0 ? scene.durationInSeconds : 5;
+    // Add scene images
+    let sceneStartTime = TITLE_CARD_DURATION_SECONDS;
+    scenesWithImageUris.forEach((scene, sceneIndex) => {
+        const duration = sceneDurations[sceneIndex];
         elements.push(new Creatomate.Image({
             track: 1,
-            time: currentTime,
+            time: sceneStartTime,
             duration: duration,
             source: scene.imageUrl || 'https://placehold.co/1080x1920.png',
             animations: [
@@ -116,16 +132,16 @@ const generateVideoFlow = ai.defineFlow(
               }),
             ],
         }));
-        currentTime += duration;
+        sceneStartTime += duration;
     });
 
+    // Add title card elements
     elements.push(new Creatomate.Image({
         track: 2,
         time: 0,
         duration: TITLE_CARD_DURATION_SECONDS,
         source: scenesWithImageUris[0]?.imageUrl || 'https://placehold.co/1080x1920.png',
     }));
-    
     elements.push(new Creatomate.Rectangle({
         track: 3,
         time: 0,
@@ -134,7 +150,6 @@ const generateVideoFlow = ai.defineFlow(
         height: '100%',
         fillColor: 'rgba(0,0,0,0.6)',
     }));
-
     elements.push(new Creatomate.Text({
         track: 4,
         time: 0,
@@ -151,6 +166,46 @@ const generateVideoFlow = ai.defineFlow(
         fillColor: '#ffffff',
     }));
     
+    // Add subtitles if fallback is active
+    if (useSubtitles) {
+      console.log('Adding subtitles to video...');
+      let sceneStartTimeForSubtitles = TITLE_CARD_DURATION_SECONDS;
+      scenesWithImageUris.forEach((scene, sceneIndex) => {
+        const sceneDuration = sceneDurations[sceneIndex];
+        const dialogueLinesInScene = scene.dialogueAndNarratorLines;
+        if (dialogueLinesInScene.length > 0) {
+          const timePerLine = sceneDuration / dialogueLinesInScene.length;
+          dialogueLinesInScene.forEach((dialogue, lineIndex) => {
+            const subtitleText = dialogue.characterName === 'Narrator' 
+              ? dialogue.line 
+              : `${dialogue.characterName}: ${dialogue.line}`;
+            
+            elements.push(new Creatomate.Text({
+              track: 5,
+              time: sceneStartTimeForSubtitles + (lineIndex * timePerLine),
+              duration: timePerLine,
+              text: subtitleText,
+              fontFamily: 'Inter',
+              fontWeight: '600',
+              y: '85%',
+              x: '50%',
+              width: '90%',
+              height: '15%',
+              xAlignment: '50%',
+              yAlignment: '50%',
+              fillColor: '#ffffff',
+              background: new Creatomate.Rectangle({
+                fillColor: 'rgba(0,0,0,0.6)',
+                xPadding: '200%',
+                yPadding: '150%',
+              }),
+            }));
+          });
+        }
+        sceneStartTimeForSubtitles += sceneDuration;
+      });
+    }
+
     const source = new Creatomate.Source({
       outputFormat: 'mp4',
       width: 1080,
@@ -163,7 +218,9 @@ const generateVideoFlow = ai.defineFlow(
         const renders = await client.render({ source });
         return {
           renderId: renders[0].id,
-          message: 'Video rendering started successfully.',
+          message: useSubtitles 
+            ? 'TTS quota hit. Rendering video with subtitles instead.' 
+            : 'Video rendering started successfully.',
         };
     } catch (error) {
         console.error("Error calling Creatomate render API:", JSON.stringify(error, null, 2));

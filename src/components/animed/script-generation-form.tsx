@@ -191,7 +191,7 @@ export function ScriptGenerationForm({ selectedLanguage }: ScriptGenerationFormP
       }
 
       setRenderId(result.renderId); // This will trigger the polling useEffect
-      toast({ title: "Video Generation Started!", description: "Your video is now being rendered. This may take a moment." });
+      toast({ title: "Video Generation Initiated", description: result.message });
 
     } catch (error) {
       console.error("Error during video generation pipeline:", error);
