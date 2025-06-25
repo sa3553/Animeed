@@ -183,28 +183,17 @@ const generateVideoFlow = ai.defineFlow(
             
             const lineStartTime = sceneStartTimeForSubtitles + (lineIndex * timePerLine);
 
-            // Add a semi-transparent background rectangle on a lower track
-            elements.push(new Creatomate.Rectangle({
-              track: 5,
-              time: lineStartTime,
-              duration: timePerLine,
-              x: '50%',
-              y: '85%',
-              width: '92%',
-              height: '16%',
-              xAlignment: '50%',
-              yAlignment: '50%',
-              fillColor: 'rgba(0,0,0,0.6)',
-            }));
-
-            // Add the text element on a higher track
+            // RADICAL SIMPLIFICATION:
+            // Remove the background rectangle entirely and use a single, simple text element.
+            // This avoids any potential incompatibility with the older library's rendering of shapes,
+            // which was causing the recurring crash.
             elements.push(new Creatomate.Text({
-              track: 6,
+              track: 5, // Use a single track for all subtitles.
               time: lineStartTime,
               duration: timePerLine,
               text: subtitleText,
-              fontFamily: 'Inter',
-              fontWeight: '600',
+              fontFamily: 'Arial', // Use a universally safe system font.
+              fontWeight: '700', // Bold for better readability without a background.
               y: '85%',
               x: '50%',
               width: '90%',
