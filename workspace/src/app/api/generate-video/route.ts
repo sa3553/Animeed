@@ -23,7 +23,8 @@ export async function POST(request: NextRequest) {
 
     const client = new Creatomate.Client(apiKey);
 
-    const videoDuration = scenes.length * SCENE_DURATION_SECONDS;
+    // Correctly calculate video duration to include the title card.
+    const videoDuration = (scenes.length + 1) * SCENE_DURATION_SECONDS;
 
     const source = new Creatomate.Source({
       outputFormat: 'mp4',
