@@ -1,7 +1,7 @@
 
 'use server';
 /**
- * @fileOverview An AI agent that orchestrates the entire video generation process by uploading assets first.
+ * @fileOverview An AI agent that orchestrates the entire video generation process.
  *
  * - generateVideo - The main orchestration function.
  */
@@ -25,20 +25,6 @@ interface SceneWithImageUrl extends Scene {
 }
 
 const TITLE_CARD_DURATION_SECONDS = 7;
-
-// Helper to convert a data URI to a buffer and get its content type
-function dataUriToBuffer(dataUri: string): { buffer: Buffer; contentType: string } {
-    const regex = /^data:(.+);base64,(.*)$/;
-    const matches = dataUri.match(regex);
-    if (!matches || matches.length < 3) {
-        throw new Error('Invalid data URI format');
-    }
-    const contentType = matches[1];
-    const base64Data = matches[2];
-    const buffer = Buffer.from(base64Data, 'base64');
-    return { buffer, contentType };
-}
-
 
 export async function generateVideo(
   input: GenerateVideoInput
@@ -67,27 +53,26 @@ const generateVideoFlow = ai.defineFlow(
       throw new Error('Script generation failed or produced no scenes.');
     }
 
-    // Step 2: Generate and Upload Images
-    console.log(`Generating and uploading ${scriptResult.scenes.length} scene images...`);
-    const scenesWithUrls: SceneWithImageUrl[] = await Promise.all(
+    // Step 2: Generate Images
+    console.log(`Generating ${scriptResult.scenes.length} scene images...`);
+    const scenesWithImageUris: SceneWithImageUrl[] = await Promise.all(
       scriptResult.scenes.map(async (scene) => {
         try {
           const imageResult = await generateSceneImage({ imagePrompt: scene.imagePrompt });
-          const { buffer, contentType } = dataUriToBuffer(imageResult.imageDataUri);
-          const imageUrl = await client.upload(buffer, { contentType });
-          return { ...scene, imageUrl: imageUrl };
+          // Use the generated data URI directly instead of uploading
+          return { ...scene, imageUrl: imageResult.imageDataUri };
         } catch (e) {
           const errorMessage = e instanceof Error ? e.message : JSON.stringify(e);
-          console.error(`Failed to generate or upload image for scene ${scene.sceneNumber}. Error: ${errorMessage}`);
-          // Use a direct placeholder URL instead of a data URI
+          console.error(`Failed to generate image for scene ${scene.sceneNumber}. Error: ${errorMessage}`);
+          // Use a placeholder URL on failure
           return { ...scene, imageUrl: 'https://placehold.co/1080x1920.png' };
         }
       })
     );
 
-    // Step 3: Generate and Upload Audio
-    console.log('Generating and uploading voice-over...');
-    const allDialogueLines = scenesWithUrls.flatMap(scene => scene.dialogueAndNarratorLines);
+    // Step 3: Generate Audio
+    console.log('Generating voice-over...');
+    const allDialogueLines = scenesWithImageUris.flatMap(scene => scene.dialogueAndNarratorLines);
     if (allDialogueLines.length === 0) {
       throw new Error('Cannot generate a video without any dialogue or narration.');
     }
@@ -96,22 +81,14 @@ const generateVideoFlow = ai.defineFlow(
       languageCode: input.languageCode,
     });
     
-    let audioUrl: string;
-    try {
-      const { buffer: audioBuffer, contentType: audioContentType } = dataUriToBuffer(voiceResult.audioDataUri);
-      audioUrl = await client.upload(audioBuffer, { contentType: audioContentType });
-      console.log('Voice-over uploaded successfully.');
-    } catch (error) {
-        const errorMessage = error instanceof Error ? error.message : JSON.stringify(error);
-        console.error(`Critical error: Failed to upload the generated voice-over. Error: ${errorMessage}`);
-        throw new Error(`Failed to upload audio asset to video service. This is often due to a network or authentication issue. Please check your Creatomate API key and try again. Original error: ${errorMessage}`);
-    }
+    // Use the generated audio data URI directly
+    const audioUrl = voiceResult.audioDataUri;
 
 
-    // Step 4: Assemble and Render Video with Creatomate using URLs
-    console.log('Assembling and rendering video with asset URLs...');
+    // Step 4: Assemble and Render Video with Creatomate using data URIs
+    console.log('Assembling and rendering video with asset data URIs...');
     
-    const finalDuration = TITLE_CARD_DURATION_SECONDS + scenesWithUrls.reduce((total, scene) => {
+    const finalDuration = TITLE_CARD_DURATION_SECONDS + scenesWithImageUris.reduce((total, scene) => {
         const duration = typeof scene.durationInSeconds === 'number' && scene.durationInSeconds > 0 ? scene.durationInSeconds : 5;
         return total + duration;
     }, 0);
@@ -124,7 +101,7 @@ const generateVideoFlow = ai.defineFlow(
     ];
 
     let currentTime = TITLE_CARD_DURATION_SECONDS;
-    scenesWithUrls.forEach((scene) => {
+    scenesWithImageUris.forEach((scene) => {
         const duration = typeof scene.durationInSeconds === 'number' && scene.durationInSeconds > 0 ? scene.durationInSeconds : 5;
         elements.push(new Creatomate.Image({
             track: 1,
@@ -146,7 +123,7 @@ const generateVideoFlow = ai.defineFlow(
         track: 2,
         time: 0,
         duration: TITLE_CARD_DURATION_SECONDS,
-        source: scenesWithUrls[0]?.imageUrl || 'https://placehold.co/1080x1920.png',
+        source: scenesWithImageUris[0]?.imageUrl || 'https://placehold.co/1080x1920.png',
     }));
     
     elements.push(new Creatomate.Rectangle({
@@ -189,7 +166,6 @@ const generateVideoFlow = ai.defineFlow(
           message: 'Video rendering started successfully.',
         };
     } catch (error) {
-        // This catch block is much more likely to have useful info now
         console.error("Error calling Creatomate render API:", JSON.stringify(error, null, 2));
         let errorMessage = "An unknown error occurred during video rendering.";
         if (error instanceof Error) {
