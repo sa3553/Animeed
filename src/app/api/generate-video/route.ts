@@ -5,7 +5,7 @@ import Creatomate from 'creatomate';
 // It creates a video composition from the provided scenes and audio,
 // then starts a render and returns the render ID to the frontend.
 
-const SCENE_DURATION_SECONDS = 7;
+const TITLE_CARD_DURATION_SECONDS = 7;
 
 export async function POST(request: NextRequest) {
   try {
@@ -23,11 +23,17 @@ export async function POST(request: NextRequest) {
 
     const client = new Creatomate.Client(apiKey);
 
-    const videoDuration = (scenes.length + 1) * SCENE_DURATION_SECONDS;
+    // Calculate total duration from the AI-provided scene durations
+    const scenesDuration = scenes.reduce((total, scene) => total + (scene.durationInSeconds || 0), 0);
+    if (scenesDuration < 1) {
+      throw new Error('The AI did not provide valid scene durations for the video.');
+    }
+    const videoDuration = TITLE_CARD_DURATION_SECONDS + scenesDuration;
+
 
     // Build the element list for the video timeline
     const elements: (Creatomate.Image | Creatomate.Audio | Creatomate.Text | Creatomate.Rectangle)[] = [
-      // Full audio track
+      // Full audio track, stretched or compressed to match the total calculated duration to ensure sync
       new Creatomate.Audio({
         source: audioDataUri,
         duration: videoDuration,
@@ -37,14 +43,14 @@ export async function POST(request: NextRequest) {
       new Creatomate.Image({
         track: 1,
         time: 0,
-        duration: SCENE_DURATION_SECONDS,
-        source: scenes[0].imageDataUri,
+        duration: TITLE_CARD_DURATION_SECONDS,
+        source: scenes[0].imageDataUri, // Use first scene image as background
       }),
       // Title Card: Darkening Overlay (Track 2)
       new Creatomate.Rectangle({
         track: 2,
         time: 0,
-        duration: SCENE_DURATION_SECONDS,
+        duration: TITLE_CARD_DURATION_SECONDS,
         width: '100%',
         height: '100%',
         fillColor: 'rgba(0,0,0,0.6)',
@@ -53,7 +59,7 @@ export async function POST(request: NextRequest) {
       new Creatomate.Text({
         track: 3,
         time: 0,
-        duration: SCENE_DURATION_SECONDS,
+        duration: TITLE_CARD_DURATION_SECONDS,
         text: storyTitle,
         fontFamily: 'Poppins',
         fontWeight: '700',
@@ -68,11 +74,13 @@ export async function POST(request: NextRequest) {
     ];
 
     // Add subsequent scene images to the main image track (Track 1)
-    scenes.forEach((scene, index) => {
+    let currentTime = TITLE_CARD_DURATION_SECONDS;
+    // We start from the first scene image again for the main content, after the title card.
+    scenes.forEach((scene) => {
       elements.push(new Creatomate.Image({
         track: 1,
-        time: (index + 1) * SCENE_DURATION_SECONDS,
-        duration: SCENE_DURATION_SECONDS,
+        time: currentTime,
+        duration: scene.durationInSeconds,
         source: scene.imageDataUri,
         // Simple zoom-in animation for engagement
         animations: [
@@ -83,6 +91,7 @@ export async function POST(request: NextRequest) {
           }),
         ],
       }));
+      currentTime += scene.durationInSeconds;
     });
     
     const source = new Creatomate.Source({

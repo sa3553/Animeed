@@ -19,7 +19,7 @@ const GenerateEducationalScriptInputSchema = z.object({
   promptText: z.string().optional().describe('The user\'s question or topic.'),
   userProvidedScript: z.string().optional().describe('A full script provided by the user to be refined, styled, and structured.'),
   userProvidedAnswerText: z.string().optional().describe('A pre-written answer in text form, to be dramatized into an engaging script.'),
-  imageDataUri: z.string().optional().describe("An optional image provided by the user as a data URI. This should be used as primary visual context. Format: 'data:<mimetype>;base64,<encoded_data>'."),
+  imageDataUri: z.string().optional().describe("An optional image provided by the user as a primary visual context. Format: 'data:<mimetype>;base64,<encoded_data>'."),
   style: z
     .string()
     .describe(
@@ -48,6 +48,7 @@ export type CharacterAction = z.infer<typeof CharacterActionSchema>;
 const SceneSchema = z.object({
   sceneNumber: z.number().describe('Sequential number of the scene.'),
   title: z.string().describe('A short, catchy title for this scene (in the specified languageCode).'),
+  durationInSeconds: z.number().describe('The estimated duration of this scene in seconds. The sum of all scene durations MUST be between 300 (5 minutes) and 600 (10 minutes).'),
   settingDescription: z.string().describe('Vivid description of the scene\'s setting (location, time, atmosphere) (in the specified languageCode).'),
   charactersInScene: z.array(CharacterActionSchema).describe('Characters present in the scene and their key actions or expressions (descriptions in specified languageCode). If no specific characters, this can be empty.'),
   dialogueAndNarratorLines: z.array(DialogueLineSchema).describe('Chronological list of dialogues and narrator lines for this scene (in the specified languageCode).'),
@@ -57,7 +58,7 @@ export type Scene = z.infer<typeof SceneSchema>;
 
 const GenerateEducationalScriptOutputSchema = z.object({
   storyTitle: z.string().describe('An overall title for the educational story/video (in the specified languageCode).'),
-  scenes: z.array(SceneSchema).describe('An array of scenes that make up the script. Aim for 7 to 12 scenes, or fewer very detailed scenes if appropriate, to produce content suitable for a 5-10 minute explanatory video.'),
+  scenes: z.array(SceneSchema).describe('An array of scenes that make up the script. The total duration of all scenes combined must be between 300 and 600 seconds.'),
   progress: z.string().describe('Progress summary of the script generation.'),
 });
 export type GenerateEducationalScriptOutput = z.infer<
@@ -74,7 +75,7 @@ const generateEducationalScriptPrompt = ai.definePrompt({
   name: 'generateEducationalScriptPrompt',
   input: {schema: GenerateEducationalScriptInputSchema},
   output: {schema: GenerateEducationalScriptOutputSchema},
-  prompt: `You are an AI scriptwriter specializing in creating educational content for children. Your primary goal is to make learning FUN, INTUITIVE, and MEMORABLE by explaining complex topics in the simplest way possible, as if explaining to a curious 8-year-old. The output should be an engaging animated video script. The final video should be substantial enough for a 5-10 minute detailed explanation.
+  prompt: `You are an AI scriptwriter specializing in creating educational content for children. Your primary goal is to make learning FUN, INTUITIVE, and MEMORABLE by explaining complex topics in the simplest way possible, as if explaining to a curious 8-year-old. The output should be an engaging animated video script. The final video MUST be between 5 and 10 minutes long (300-600 seconds).
 
 The user will provide the following context. You MUST use this information to generate the script.
 - Preferred Story Style: {{{style}}} (e.g., Pushpa, Baahubali, Sci-fi, Anime, Mythological)
@@ -82,7 +83,7 @@ The user will provide the following context. You MUST use this information to ge
 
 {{#if modificationRequest}}
 Your task: Take the provided 'existingScriptJson' and modify it based on the user's request: """{{{modificationRequest}}}""".
-Adhere to the original style '{{{style}}}' and language '{{{languageCode}}}'. The core educational content should be preserved but refined as requested. Re-generate the entire script structure with the changes incorporated. Do NOT just output the changes, output the full new script in the required JSON format.
+Adhere to the original style '{{{style}}}' and language '{{{languageCode}}}'. The core educational content should be preserved but refined as requested. Re-generate the entire script structure with the changes incorporated. Do NOT just output the changes, output the full new script in the required JSON format. Ensure the total duration of the modified script is between 300 and 600 seconds.
 Existing script to modify:
 {{{existingScriptJson}}}
 {{else}}
@@ -93,15 +94,15 @@ The user has provided the following inputs. Adapt your process accordingly to ge
 {{/if}}
 {{#if userProvidedScript}}
 - User-Provided Script: """{{{userProvidedScript}}}"""
-  Your task: Take this script and refine it. Ensure it's child-friendly, fits the selected {{{style}}}, is structured into scenes (if not already), and generate appropriate image prompts.
+  Your task: Take this script and refine it. Ensure it's child-friendly, fits the selected {{{style}}}, is structured into scenes (if not already), and generate appropriate image prompts and scene durations.
 {{/if}}
 {{#if userProvidedAnswerText}}
 - User-Provided Answer Text: """{{{userProvidedAnswerText}}}"""
-  Your task: Dramatize this answer. Turn the factual text into a captivating story-driven script with characters, dialogue, and scenes that fit the {{{style}}}.
+  Your task: Dramatize this answer. Turn the factual text into a captivating story-driven script with characters, dialogue, scenes, and scene durations that fit the {{{style}}}.
 {{/if}}
 {{#if imageDataUri}}
 - User's Image Input: {{media url=imageDataUri}}
-  Your task: This image is a key piece of context. 
+  Your task: This image is a key piece of context.
   - If text is also provided, use the image to heavily influence the visual aspects of the script (characters, setting, mood).
   - If NO text is provided, generate a script that explains or is inspired by the contents of the image. For example, if it's a diagram of a cell, create a script explaining the cell's parts in a very simple way.
 {{/if}}
@@ -123,13 +124,14 @@ Language Instructions:
 - All textual content of the script (storyTitle, scene titles, settingDescriptions, character actionOrExpression, dialogue lines) MUST be generated in the language specified by 'Desired Language for Script Text: {{{languageCode}}}'.
 - HOWEVER, the 'imagePrompt' for EACH scene MUST be generated in ENGLISH. This is critical for optimal image generation and should also reflect the {{{style}}}.
 
-For EACH scene (aim for 7 to 12 scenes total, or fewer if the scenes are exceptionally detailed, ensuring enough content for a potential 5-10 minute video):
+For EACH scene, you must provide the following fields.
 1.  'sceneNumber': A sequential number for the scene.
 2.  'title': A short, catchy title for the scene (in '{{{languageCode}}}').
-3.  'settingDescription': A vivid description of the scene's setting (in '{{{languageCode}}}').
-4.  'charactersInScene': An array of objects, describing characters and their actions (in '{{{languageCode}}}').
-5.  'dialogueAndNarratorLines': An array of dialogue objects. Dialogue must be simple, clear, and reflect the character voices of {{{style}}} (in '{{{languageCode}}}').
-6.  'imagePrompt': A concise but descriptive prompt IN ENGLISH for an AI image generator for THIS scene. Example for 'Anime' style: "Anime style for kids, a friendly robot explaining to a curious girl why the sky is blue, with a simple colorful diagram in the background." The prompt MUST reflect the user's chosen {{{style}}}.
+3.  'durationInSeconds': An estimated duration for this scene in seconds. The amount of dialogue and action in the scene should be appropriate for this duration. **The SUM of all scene durations MUST be between 300 (5 minutes) and 600 (10 minutes).** This is a critical requirement.
+4.  'settingDescription': A vivid description of the scene's setting (in '{{{languageCode}}}').
+5.  'charactersInScene': An array of objects, describing characters and their actions (in '{{{languageCode}}}').
+6.  'dialogueAndNarratorLines': An array of dialogue objects. Dialogue must be simple, clear, and reflect the character voices of {{{style}}} (in '{{{languageCode}}}').
+7.  'imagePrompt': A concise but descriptive prompt IN ENGLISH for an AI image generator for THIS scene. Example for 'Anime' style: "Anime style for kids, a friendly robot explaining to a curious girl why the sky is blue, with a simple colorful diagram in the background." The prompt MUST reflect the user's chosen {{{style}}}.
 
 The ENTIRE output must be a single JSON object adhering to the output schema.
 {{/if}}
