@@ -181,9 +181,26 @@ const generateVideoFlow = ai.defineFlow(
               ? dialogue.line 
               : `${dialogue.characterName}: ${dialogue.line}`;
             
-            elements.push(new Creatomate.Text({
+            const lineStartTime = sceneStartTimeForSubtitles + (lineIndex * timePerLine);
+
+            // Add a semi-transparent background rectangle on a lower track
+            elements.push(new Creatomate.Rectangle({
               track: 5,
-              time: sceneStartTimeForSubtitles + (lineIndex * timePerLine),
+              time: lineStartTime,
+              duration: timePerLine,
+              x: '50%',
+              y: '85%',
+              width: '92%',
+              height: '16%',
+              xAlignment: '50%',
+              yAlignment: '50%',
+              fillColor: 'rgba(0,0,0,0.6)',
+            }));
+
+            // Add the text element on a higher track
+            elements.push(new Creatomate.Text({
+              track: 6,
+              time: lineStartTime,
               duration: timePerLine,
               text: subtitleText,
               fontFamily: 'Inter',
@@ -195,9 +212,6 @@ const generateVideoFlow = ai.defineFlow(
               xAlignment: '50%',
               yAlignment: '50%',
               fillColor: '#ffffff',
-              background: new Creatomate.Rectangle({
-                fillColor: 'rgba(0,0,0,0.6)',
-              }),
             }));
           });
         }
