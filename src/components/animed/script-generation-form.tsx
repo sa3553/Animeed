@@ -20,6 +20,7 @@ import { CameraSnapshotDialog } from '@/components/animed/camera-snapshot-dialog
 import { Input } from '../ui/input';
 
 const storyStyles = ["Pushpa", "Baahubali", "Sci-fi", "Anime", "Mythological"] as const;
+const animationStyles = ["Standard", "Dynamic Reveal"] as const;
 const inputTypes = ["Question", "Script", "Answer"] as const;
 
 const formSchema = z.object({
@@ -28,6 +29,7 @@ const formSchema = z.object({
   userProvidedScript: z.string().optional(),
   userProvidedAnswerText: z.string().optional(),
   style: z.enum(storyStyles),
+  animationStyle: z.enum(animationStyles),
 }).superRefine((data, ctx) => {
     switch (data.inputType) {
         case 'Question':
@@ -90,6 +92,7 @@ export function ScriptGenerationForm({ selectedLanguage }: ScriptGenerationFormP
       userProvidedScript: '',
       userProvidedAnswerText: '',
       style: 'Anime',
+      animationStyle: 'Standard',
     },
   });
 
@@ -246,6 +249,7 @@ export function ScriptGenerationForm({ selectedLanguage }: ScriptGenerationFormP
         userProvidedAnswerText: data.inputType === 'Answer' ? data.userProvidedAnswerText : undefined,
         imageDataUri: uploadedImage || undefined,
         style: data.style,
+        animationStyle: data.animationStyle,
         languageCode: selectedLanguage,
       });
 
@@ -415,28 +419,52 @@ export function ScriptGenerationForm({ selectedLanguage }: ScriptGenerationFormP
                 </div>
               )}
 
-              <FormField
-                  control={form.control}
-                  name="style"
-                  render={({ field }) => (
-                  <FormItem>
-                      <FormLabel className="text-lg">Story Style</FormLabel>
-                      <Select onValueChange={field.onChange} defaultValue={field.value}>
-                      <FormControl>
-                          <SelectTrigger className="text-base">
-                          <SelectValue placeholder="Select a story style" />
-                          </SelectTrigger>
-                      </FormControl>
-                      <SelectContent>
-                          {storyStyles.map((style) => (
-                          <SelectItem key={style} value={style} className="text-base">{style}</SelectItem>
-                          ))}
-                      </SelectContent>
-                      </Select>
-                      <FormMessage />
-                  </FormItem>
-                  )}
-              />
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <FormField
+                      control={form.control}
+                      name="style"
+                      render={({ field }) => (
+                      <FormItem>
+                          <FormLabel className="text-lg">Story Style</FormLabel>
+                          <Select onValueChange={field.onChange} defaultValue={field.value}>
+                          <FormControl>
+                              <SelectTrigger className="text-base">
+                              <SelectValue placeholder="Select a story style" />
+                              </SelectTrigger>
+                          </FormControl>
+                          <SelectContent>
+                              {storyStyles.map((style) => (
+                              <SelectItem key={style} value={style} className="text-base">{style}</SelectItem>
+                              ))}
+                          </SelectContent>
+                          </Select>
+                          <FormMessage />
+                      </FormItem>
+                      )}
+                  />
+                   <FormField
+                      control={form.control}
+                      name="animationStyle"
+                      render={({ field }) => (
+                      <FormItem>
+                          <FormLabel className="text-lg">Animation Style</FormLabel>
+                          <Select onValueChange={field.onChange} defaultValue={field.value}>
+                          <FormControl>
+                              <SelectTrigger className="text-base">
+                              <SelectValue placeholder="Select an animation style" />
+                              </SelectTrigger>
+                          </FormControl>
+                          <SelectContent>
+                              {animationStyles.map((style) => (
+                              <SelectItem key={style} value={style} className="text-base">{style}</SelectItem>
+                              ))}
+                          </SelectContent>
+                          </Select>
+                          <FormMessage />
+                      </FormItem>
+                      )}
+                  />
+                </div>
             </CardContent>
             <CardFooter>
               <Button type="submit" disabled={isLoading || isExtractingText} size="lg" className="w-full text-lg">

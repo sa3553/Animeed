@@ -14,6 +14,10 @@ export const GenerateEducationalScriptInputSchema = z.object({
     .describe(
       'The story style, such as Pushpa, Baahubali, Sci-fi, Anime, or Mythological. This style MUST heavily influence the output.'
     ),
+  animationStyle: z
+    .string()
+    .optional()
+    .describe('The requested animation style, such as "Standard" or "Dynamic Reveal".'),
   languageCode: z.string().describe('The ISO 639-1 code for the desired language of the script text (e.g., "en", "te"). Image prompts should remain in English.'),
   existingScriptJson: z.string().optional().describe('The full JSON of the previously generated script, to be modified.'),
   modificationRequest: z.string().optional().describe('A user request to modify the existing script (e.g., "make it simpler", "add a character").'),
@@ -37,17 +41,17 @@ export type CharacterAction = z.infer<typeof CharacterActionSchema>;
 export const SceneSchema = z.object({
   sceneNumber: z.number().describe('Sequential number of the scene.'),
   title: z.string().describe('A short, catchy title for this scene (in the specified languageCode).'),
-  durationInSeconds: z.number().describe('The estimated duration of this scene in seconds. The total duration of all scenes should ideally be between 300-600 seconds, but can be longer if the source content is extensive.'),
+  durationInSeconds: z.number().describe('The estimated duration of this scene in seconds. The total duration of all scenes should ideally be between 60-120 seconds, but can be longer if the source content is extensive.'),
   settingDescription: z.string().describe("Vivid description of the scene's setting (location, time, atmosphere) (in the specified languageCode)."),
   charactersInScene: z.array(CharacterActionSchema).describe('Characters present in the scene and their key actions or expressions (descriptions in specified languageCode). If no specific characters, this can be empty.'),
   dialogueAndNarratorLines: z.array(DialogueLineSchema).describe('Chronological list of dialogues and narrator lines for this scene (in the specified languageCode).'),
-  imagePrompt: z.string().describe('A concise, descriptive prompt IN ENGLISH for an AI image generator to create a visual for this scene, summarizing the key visual elements, characters, and actions. Focus on visual details in English. This prompt MUST also reflect the chosen story style.'),
+  imagePrompt: z.string().describe('A concise, descriptive prompt IN ENGLISH for an AI image generator to create a visual for this scene, summarizing the key visual elements, characters, and actions. Focus on visual details in English. This prompt MUST also reflect the chosen story style and can include 3D styles like "3D render" or "claymation".'),
 });
 export type Scene = z.infer<typeof SceneSchema>;
 
 export const GenerateEducationalScriptOutputSchema = z.object({
   storyTitle: z.string().describe('An overall title for the educational story/video (in the specified languageCode).'),
-  scenes: z.array(SceneSchema).describe('An array of scenes that make up the script. The total duration should be appropriate for the content, ideally between 300 and 600 seconds.'),
+  scenes: z.array(SceneSchema).describe('An array of scenes that make up the script. The total duration should be appropriate for the content, ideally between 60 and 120 seconds.'),
   progress: z.string().describe('Progress summary of the script generation.'),
 });
 export type GenerateEducationalScriptOutput = z.infer<

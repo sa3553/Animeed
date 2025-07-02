@@ -25,6 +25,7 @@ const educationalScriptPromptTemplate = `You are an AI scriptwriter specializing
 The user will provide the following context. You MUST use this information to generate the script.
 - Preferred Story Style: {{{style}}} (e.g., Pushpa, Baahubali, Sci-fi, Anime, Mythological)
 - Desired Language for Script Text: {{{languageCode}}}
+- Animation Style: {{{animationStyle}}} (e.g., Standard, Dynamic Reveal)
 
 {{#if modificationRequest}}
 Your task: Take the provided 'existingScriptJson' and modify it based on the user's request: """{{{modificationRequest}}}""".
@@ -65,9 +66,20 @@ The user has provided the following inputs. Adapt your process accordingly to ge
 - If 'Anime' is chosen, use expressive characters and visual storytelling typical of anime, making sure the core explanation is clear and simple.
 - If 'Mythological' is chosen, use gods or mythical figures to explain phenomena through allegorical stories.
 
+{{#if (eq animationStyle "Dynamic Reveal")}}
+**CRITICAL ANIMATION INSTRUCTION: DYNAMIC REVEAL**
+You MUST adopt a special scripting style. Instead of long scenes, break the explanation into MANY (15-30) very short scenes (2-5 seconds each).
+- **One Idea Per Scene:** Each scene must introduce ONLY ONE new piece of information. For example, to explain a formula like 'A = πr²', you would have one scene showing 'A', the next adds '=', the next adds 'π', etc. This creates a step-by-step visual build-up.
+- **Minimal Text:** Each scene should have at most ONE short line of dialogue or narration. This is critical for timing.
+- **Incremental Image Prompts:** The image prompt for each scene should build upon the last. For example:
+    1. "A vibrant 3D render of the letter 'A' on a futuristic background."
+    2. "A vibrant 3D render of 'A =' on a futuristic background."
+    3. "A vibrant 3D render of 'A = π' on a futuristic background."
+{{/if}}
+
 Language Instructions:
 - All textual content of the script (storyTitle, scene titles, settingDescriptions, character actionOrExpression, dialogue lines) MUST be generated in the language specified by 'Desired Language for Script Text: {{{languageCode}}}'.
-- HOWEVER, the 'imagePrompt' for EACH scene MUST be generated in ENGLISH. This is critical for optimal image generation and should also reflect the {{{style}}}.
+- HOWEVER, the 'imagePrompt' for EACH scene MUST be generated in ENGLISH. This is critical for optimal image generation. The prompt should reflect the {{{style}}} and can include requests for 3D styles (e.g., "3D render of...", "claymation style...", "isometric diagram of...").
 
 For EACH scene, you must provide the following fields.
 1.  'sceneNumber': A sequential number for the scene.
@@ -76,7 +88,7 @@ For EACH scene, you must provide the following fields.
 4.  'settingDescription': A vivid description of the scene's setting (in '{{{languageCode}}}').
 5.  'charactersInScene': An array of objects, describing characters and their actions (in '{{{languageCode}}}').
 6.  'dialogueAndNarratorLines': An array of dialogue objects. Dialogue must be simple, clear, and reflect the character voices of {{{style}}} (in '{{{languageCode}}}').
-7.  'imagePrompt': A concise but descriptive prompt IN ENGLISH for an AI image generator for THIS scene. Example for 'Anime' style: "Anime style for kids, a friendly robot explaining to a curious girl why the sky is blue, with a simple colorful diagram in the background." The prompt MUST reflect the user's chosen {{{style}}}.
+7.  'imagePrompt': A concise but descriptive prompt IN ENGLISH for an AI image generator for THIS scene. Example for 'Anime' style: "Anime style for kids, a friendly robot explaining to a curious girl why the sky is blue, with a simple colorful diagram in the background."
 
 The ENTIRE output must be a single JSON object adhering to the output schema.
 {{/if}}
@@ -99,7 +111,10 @@ const generateEducationalScriptFlow = ai.defineFlow(
       model,
       prompt: {
         template: educationalScriptPromptTemplate,
-        input: input,
+        input: {
+          ...input,
+          animationStyle: input.animationStyle || 'Standard', // Default to standard if not provided
+        },
       },
       output: {
         schema: GenerateEducationalScriptOutputSchema,
