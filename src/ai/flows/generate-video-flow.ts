@@ -171,7 +171,7 @@ const generateVideoFlow = ai.defineFlow(
           time: 0,
           duration: TITLE_CARD_DURATION_SECONDS,
           text: scriptResult.storyTitle || "My Awesome Video",
-          fontFamily: 'Poppins',
+          fontFamily: 'Noto Sans',
           fontWeight: '700',
           y: '50%',
           width: '90%',
@@ -258,7 +258,7 @@ const generateVideoFlow = ai.defineFlow(
           if (!finalMessage || finalMessage.trim() === '{}' || finalMessage.trim() === '') {
               finalMessage = 'The rendering service returned an unspecified error. This can be caused by very long scripts creating too many scenes or assets. Please try generating a shorter video.';
           }
-
+          
           throw new Error(`Video rendering failed: ${finalMessage}`);
       }
     } catch (error) {
