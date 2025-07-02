@@ -113,7 +113,7 @@ const generateVideoFlow = ai.defineFlow(
       const totalSceneDuration = sceneDurations.reduce((total, duration) => total + duration, 0);
       const finalDuration = TITLE_CARD_DURATION_SECONDS + totalSceneDuration;
 
-      const elements: (Creatomate.Image | Creatomate.Audio | Creatomate.Text | Creatomate.Rectangle)[] = [];
+      const elements: (Creatomate.Image | Creatomate.Audio | Creatomate.Text | Creatomate.Composition)[] = [];
 
       if (audioUrl && !useSubtitles) {
           elements.push(new Creatomate.Audio({
@@ -122,49 +122,52 @@ const generateVideoFlow = ai.defineFlow(
           }));
       }
 
-      // Add scene images
+      // Create a self-contained composition for the title card
+      const titleCardComposition = new Creatomate.Composition({
+        track: 1, // Place title card on the main track
+        time: 0,
+        duration: TITLE_CARD_DURATION_SECONDS,
+        elements: [
+            // Background image for the title card
+            new Creatomate.Image({
+                source: scenesWithImageUris[0]?.imageUrl || 'https://placehold.co/1080x1920.png',
+            }),
+            // Darkening overlay
+            new Creatomate.Rectangle({
+                width: '100%',
+                height: '100%',
+                fillColor: 'rgba(0,0,0,0.6)',
+            }),
+            // Title text
+            new Creatomate.Text({
+                text: scriptResult.storyTitle || "My Awesome Video",
+                fontFamily: 'Noto Sans',
+                fontWeight: '700',
+                y: '50%',
+                width: '90%',
+                x: '50%',
+                height: '80%',
+                xAlignment: '50%',
+                yAlignment: '50%',
+                fillColor: '#ffffff',
+            }),
+        ],
+      });
+      elements.push(titleCardComposition);
+
+
+      // Add scene images, starting after the title card
       let sceneStartTime = TITLE_CARD_DURATION_SECONDS;
       scenesWithImageUris.forEach((scene, sceneIndex) => {
           const duration = sceneDurations[sceneIndex];
           elements.push(new Creatomate.Image({
-              track: 1,
+              track: 1, // Place scenes on the same main track, sequentially after the title
               time: sceneStartTime,
               duration: duration,
               source: scene.imageUrl || 'https://placehold.co/1080x1920.png',
           }));
           sceneStartTime += duration;
       });
-
-      // Add title card elements
-      elements.push(new Creatomate.Image({
-          track: 2,
-          time: 0,
-          duration: TITLE_CARD_DURATION_SECONDS,
-          source: scenesWithImageUris[0]?.imageUrl || 'https://placehold.co/1080x1920.png',
-      }));
-      elements.push(new Creatomate.Rectangle({
-          track: 3,
-          time: 0,
-          duration: TITLE_CARD_DURATION_SECONDS,
-          width: '100%',
-          height: '100%',
-          fillColor: 'rgba(0,0,0,0.6)',
-      }));
-      elements.push(new Creatomate.Text({
-          track: 4,
-          time: 0,
-          duration: TITLE_CARD_DURATION_SECONDS,
-          text: scriptResult.storyTitle || "My Awesome Video",
-          fontFamily: 'Noto Sans',
-          fontWeight: '700',
-          y: '50%',
-          width: '90%',
-          x: '50%',
-          height: '80%',
-          xAlignment: '50%',
-          yAlignment: '50%',
-          fillColor: '#ffffff',
-      }));
       
       // Add subtitles if fallback is active
       if (useSubtitles) {
@@ -184,7 +187,7 @@ const generateVideoFlow = ai.defineFlow(
               const lineStartTime = sceneStartTimeForSubtitles + (lineIndex * timePerLine);
 
               elements.push(new Creatomate.Text({
-                track: 5, 
+                track: 2, // Subtitles on a higher track to appear over scenes
                 time: lineStartTime,
                 duration: timePerLine,
                 text: subtitleText,
@@ -197,6 +200,7 @@ const generateVideoFlow = ai.defineFlow(
                 xAlignment: '50%',
                 yAlignment: '50%',
                 fillColor: '#ffffff',
+                backgroundColor: 'rgba(0, 0, 0, 0.5)', // Add background for readability
               }));
             });
           }
