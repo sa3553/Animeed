@@ -345,26 +345,26 @@ export function ScriptGenerationForm({ selectedLanguage }: ScriptGenerationFormP
               )}
 
               <FormField
-                control={form.control}
-                name="style"
-                render={({ field }) => (
+                  control={form.control}
+                  name="style"
+                  render={({ field }) => (
                   <FormItem>
-                    <FormLabel className="text-lg">Story Style</FormLabel>
-                    <Select onValueChange={field.onChange} defaultValue={field.value}>
+                      <FormLabel className="text-lg">Story Style</FormLabel>
+                      <Select onValueChange={field.onChange} defaultValue={field.value}>
                       <FormControl>
-                        <SelectTrigger className="text-base">
+                          <SelectTrigger className="text-base">
                           <SelectValue placeholder="Select a story style" />
-                        </SelectTrigger>
+                          </SelectTrigger>
                       </FormControl>
                       <SelectContent>
-                        {storyStyles.map((style) => (
+                          {storyStyles.map((style) => (
                           <SelectItem key={style} value={style} className="text-base">{style}</SelectItem>
-                        ))}
+                          ))}
                       </SelectContent>
-                    </Select>
-                    <FormMessage />
+                      </Select>
+                      <FormMessage />
                   </FormItem>
-                )}
+                  )}
               />
             </CardContent>
             <CardFooter>

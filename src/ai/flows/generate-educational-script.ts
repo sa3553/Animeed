@@ -20,11 +20,7 @@ export async function generateEducationalScript(
   return generateEducationalScriptFlow(input);
 }
 
-const generateEducationalScriptPrompt = ai.definePrompt({
-  name: 'generateEducationalScriptPrompt',
-  input: {schema: GenerateEducationalScriptInputSchema},
-  output: {schema: GenerateEducationalScriptOutputSchema},
-  prompt: `You are an AI scriptwriter specializing in creating educational content for children. Your primary goal is to make learning FUN, INTUITIVE, and MEMORABLE by explaining complex topics in the simplest way possible, as if explaining to a curious 8-year-old. The output should be an engaging animated video script. The final video should ideally be between 1 and 2 minutes long (60-120 seconds).
+const educationalScriptPromptTemplate = `You are an AI scriptwriter specializing in creating educational content for children. Your primary goal is to make learning FUN, INTUITIVE, and MEMORABLE by explaining complex topics in the simplest way possible, as if explaining to a curious 8-year-old. The output should be an engaging animated video script. The final video should ideally be between 1 and 2 minutes long (60-120 seconds).
 
 The user will provide the following context. You MUST use this information to generate the script.
 - Preferred Story Style: {{{style}}} (e.g., Pushpa, Baahubali, Sci-fi, Anime, Mythological)
@@ -84,8 +80,7 @@ For EACH scene, you must provide the following fields.
 
 The ENTIRE output must be a single JSON object adhering to the output schema.
 {{/if}}
-  `,
-});
+`;
 
 const generateEducationalScriptFlow = ai.defineFlow(
   {
@@ -98,7 +93,19 @@ const generateEducationalScriptFlow = ai.defineFlow(
         throw new Error("No content input provided. Please enter a prompt, provide an image, or fill in the script/answer fields.");
     }
 
-    const {output} = await generateEducationalScriptPrompt(input);
+    const model = ai.model('googleai/gemini-1.5-flash-latest');
+
+    const {output} = await ai.generate({
+      model,
+      prompt: {
+        template: educationalScriptPromptTemplate,
+        input: input,
+      },
+      output: {
+        schema: GenerateEducationalScriptOutputSchema,
+      },
+    });
+
     if (!output) {
       throw new Error("Failed to generate script. The AI model did not return valid output.");
     }
