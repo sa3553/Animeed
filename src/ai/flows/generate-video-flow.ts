@@ -131,31 +131,16 @@ const generateVideoFlow = ai.defineFlow(
               time: sceneStartTime,
               duration: duration,
               source: scene.imageUrl || 'https://placehold.co/1080x1920.png',
-              animations: [
-                new Creatomate.Scale({
-                  startScale: '100%',
-                  endScale: '110%',
-                  easing: 'linear',
-                }),
-              ],
           }));
           sceneStartTime += duration;
       });
 
-      // Add title card elements with a fade out effect
-      const titleCardFadeOut = new Creatomate.Fade({
-          easing: 'linear',
-          duration: 1,
-          fadeType: 'out',
-          time: 'end-1', // Start the fade out 1 second before the elements end
-      });
-
+      // Add title card elements
       elements.push(new Creatomate.Image({
           track: 2,
           time: 0,
           duration: TITLE_CARD_DURATION_SECONDS,
           source: scenesWithImageUris[0]?.imageUrl || 'https://placehold.co/1080x1920.png',
-          animations: [titleCardFadeOut],
       }));
       elements.push(new Creatomate.Rectangle({
           track: 3,
@@ -164,7 +149,6 @@ const generateVideoFlow = ai.defineFlow(
           width: '100%',
           height: '100%',
           fillColor: 'rgba(0,0,0,0.6)',
-          animations: [titleCardFadeOut],
       }));
       elements.push(new Creatomate.Text({
           track: 4,
@@ -180,7 +164,6 @@ const generateVideoFlow = ai.defineFlow(
           xAlignment: '50%',
           yAlignment: '50%',
           fillColor: '#ffffff',
-          animations: [titleCardFadeOut],
       }));
       
       // Add subtitles if fallback is active
@@ -205,7 +188,7 @@ const generateVideoFlow = ai.defineFlow(
                 time: lineStartTime,
                 duration: timePerLine,
                 text: subtitleText,
-                fontFamily: 'Noto Sans', // Using a universal font
+                fontFamily: 'Noto Sans',
                 fontWeight: '700', 
                 y: '85%',
                 x: '50%',
