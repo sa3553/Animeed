@@ -25,8 +25,6 @@ interface SceneWithImageUrl extends Scene {
   imageUrl?: string;
 }
 
-const TITLE_CARD_DURATION_SECONDS = 7;
-
 export async function generateVideo(
   input: GenerateVideoInput
 ): Promise<GenerateVideoOutput> {
@@ -104,10 +102,9 @@ const generateVideoFlow = ai.defineFlow(
       const sceneDurations = scenesWithImageUris.map(scene => 
           typeof scene.durationInSeconds === 'number' && scene.durationInSeconds > 0 ? scene.durationInSeconds : 5
       );
-      const totalSceneDuration = sceneDurations.reduce((total, duration) => total + duration, 0);
-      const finalDuration = TITLE_CARD_DURATION_SECONDS + totalSceneDuration;
+      const finalDuration = sceneDurations.reduce((total, duration) => total + duration, 0);
 
-      const elements: (Creatomate.Image | Creatomate.Audio | Creatomate.Text | Creatomate.Composition)[] = [];
+      const elements: (Creatomate.Image | Creatomate.Audio | Creatomate.Text)[] = [];
 
       if (audioUrl && !useSubtitles) {
           elements.push(new Creatomate.Audio({
@@ -116,42 +113,14 @@ const generateVideoFlow = ai.defineFlow(
           }));
       }
 
-      // Create a self-contained composition for the title card
-      const titleCardComposition = new Creatomate.Composition({
-        track: 1, // Place title card on the main track
-        time: 0,
-        duration: TITLE_CARD_DURATION_SECONDS,
-        elements: [
-            // Use a solid black background for maximum reliability
-            new Creatomate.Rectangle({
-                width: '100%',
-                height: '100%',
-                fillColor: 'rgba(0,0,0,1)',
-            }),
-            // Title text
-            new Creatomate.Text({
-                text: scriptResult.storyTitle || "My Awesome Video",
-                fontFamily: 'Noto Sans',
-                fontWeight: '700',
-                y: '50%',
-                width: '90%',
-                x: '50%',
-                height: '80%',
-                xAlignment: '50%',
-                yAlignment: '50%',
-                fillColor: '#ffffff',
-            }),
-        ],
-      });
-      elements.push(titleCardComposition);
+      // Title card has been removed to improve rendering reliability.
 
-
-      // Add scene images, starting after the title card
-      let sceneStartTime = TITLE_CARD_DURATION_SECONDS;
+      // Add scene images, starting from time 0
+      let sceneStartTime = 0;
       scenesWithImageUris.forEach((scene, sceneIndex) => {
           const duration = sceneDurations[sceneIndex];
           elements.push(new Creatomate.Image({
-              track: 1, // Place scenes on the same main track, sequentially after the title
+              track: 1,
               time: sceneStartTime,
               duration: duration,
               source: scene.imageUrl || 'https://placehold.co/1080x1920.png',
@@ -162,7 +131,7 @@ const generateVideoFlow = ai.defineFlow(
       // Add subtitles if fallback is active
       if (useSubtitles) {
         console.log('Adding subtitles to video...');
-        let sceneStartTimeForSubtitles = TITLE_CARD_DURATION_SECONDS;
+        let sceneStartTimeForSubtitles = 0;
         scenesWithImageUris.forEach((scene, sceneIndex) => {
           const sceneDuration = sceneDurations[sceneIndex];
           const validDialogueLines = scene.dialogueAndNarratorLines.filter(d => d.line && d.line.trim() !== '');
