@@ -7,6 +7,7 @@
  */
 
 import {ai} from '@/ai/genkit';
+import {z} from 'genkit';
 import {
   GenerateEducationalScriptInputSchema,
   GenerateEducationalScriptOutputSchema,
@@ -20,9 +21,13 @@ export async function generateEducationalScript(
   return generateEducationalScriptFlow(input);
 }
 
+const EducationalScriptPromptInputSchema = GenerateEducationalScriptInputSchema.extend({
+    isDynamicReveal: z.boolean().optional().describe('Whether to use the dynamic reveal animation style.'),
+});
+
 const educationalScriptPrompt = ai.definePrompt({
   name: 'educationalScriptPrompt',
-  input: { schema: GenerateEducationalScriptInputSchema },
+  input: { schema: EducationalScriptPromptInputSchema },
   output: { schema: GenerateEducationalScriptOutputSchema },
   model: 'googleai/gemini-1.5-flash-latest',
   prompt: `You are an AI scriptwriter specializing in creating educational content for children. Your primary goal is to make learning FUN, INTUITIVE, and MEMORABLE by explaining complex topics in the simplest way possible, as if explaining to a curious 8-year-old. The output should be an engaging animated video script. The final video should ideally be between 1 and 2 minutes long (60-120 seconds).
@@ -71,7 +76,7 @@ The user has provided the following inputs. Adapt your process accordingly to ge
 - If 'Anime' is chosen, use expressive characters and visual storytelling typical of anime, making sure the core explanation is clear and simple.
 - If 'Mythological' is chosen, use gods or mythical figures to explain phenomena through allegorical stories.
 
-{{#if (eq animationStyle "Dynamic Reveal")}}
+{{#if isDynamicReveal}}
 **CRITICAL ANIMATION INSTRUCTION: DYNAMIC REVEAL**
 You MUST adopt a special scripting style. Instead of long scenes, break the explanation into MANY (15-30) very short scenes (2-5 seconds each).
 - **One Idea Per Scene:** Each scene must introduce ONLY ONE new piece of information. For example, to explain a formula like 'A = πr²', you would have one scene showing 'A', the next adds '=', the next adds 'π', etc. This creates a step-by-step visual build-up.
@@ -111,9 +116,11 @@ const generateEducationalScriptFlow = ai.defineFlow(
         throw new Error("No content input provided. Please enter a prompt, provide an image, or fill in the script/answer fields.");
     }
 
+    const animationStyle = input.animationStyle || 'Standard';
     const {output} = await educationalScriptPrompt({
         ...input,
-        animationStyle: input.animationStyle || 'Standard', // Default to standard if not provided
+        animationStyle: animationStyle,
+        isDynamicReveal: animationStyle === 'Dynamic Reveal',
     });
 
     if (!output) {
