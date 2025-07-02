@@ -105,10 +105,8 @@ const generateEducationalScriptFlow = ai.defineFlow(
         throw new Error("No content input provided. Please enter a prompt, provide an image, or fill in the script/answer fields.");
     }
 
-    const model = ai.model('googleai/gemini-1.5-flash-latest');
-
     const {output} = await ai.generate({
-      model,
+      model: 'googleai/gemini-1.5-flash-latest',
       prompt: {
         template: educationalScriptPromptTemplate,
         input: {
