@@ -20,7 +20,12 @@ export async function generateEducationalScript(
   return generateEducationalScriptFlow(input);
 }
 
-const educationalScriptPromptTemplate = `You are an AI scriptwriter specializing in creating educational content for children. Your primary goal is to make learning FUN, INTUITIVE, and MEMORABLE by explaining complex topics in the simplest way possible, as if explaining to a curious 8-year-old. The output should be an engaging animated video script. The final video should ideally be between 1 and 2 minutes long (60-120 seconds).
+const educationalScriptPrompt = ai.definePrompt({
+  name: 'educationalScriptPrompt',
+  input: { schema: GenerateEducationalScriptInputSchema },
+  output: { schema: GenerateEducationalScriptOutputSchema },
+  model: 'googleai/gemini-1.5-flash-latest',
+  prompt: `You are an AI scriptwriter specializing in creating educational content for children. Your primary goal is to make learning FUN, INTUITIVE, and MEMORABLE by explaining complex topics in the simplest way possible, as if explaining to a curious 8-year-old. The output should be an engaging animated video script. The final video should ideally be between 1 and 2 minutes long (60-120 seconds).
 
 The user will provide the following context. You MUST use this information to generate the script.
 - Preferred Story Style: {{{style}}} (e.g., Pushpa, Baahubali, Sci-fi, Anime, Mythological)
@@ -85,14 +90,15 @@ For EACH scene, you must provide the following fields.
 1.  'sceneNumber': A sequential number for the scene.
 2.  'title': A short, catchy title for the scene (in '{{{languageCode}}}').
 3.  'durationInSeconds': An estimated duration for this scene in seconds. The amount of dialogue and action in the scene should be appropriate for this duration. **The SUM of all scene durations should ideally be between 60 (1 minute) and 120 (2 minutes).**
-4.  'settingDescription': A vivid description of the scene's setting (in '{{{languageCode}}}').
+4.  'settingDescription': A vivid description of the scene's setting (location, time, atmosphere) (in '{{{languageCode}}}').
 5.  'charactersInScene': An array of objects, describing characters and their actions (in '{{{languageCode}}}').
 6.  'dialogueAndNarratorLines': An array of dialogue objects. Dialogue must be simple, clear, and reflect the character voices of {{{style}}} (in '{{{languageCode}}}').
-7.  'imagePrompt': A concise but descriptive prompt IN ENGLISH for an AI image generator for THIS scene. Example for 'Anime' style: "Anime style for kids, a friendly robot explaining to a curious girl why the sky is blue, with a simple colorful diagram in the background."
+7.  'imagePrompt': A concise but descriptive prompt IN ENGLISH for an AI image generator for THIS scene, summarizing the key visual elements, characters, and actions. Focus on visual details in English. This prompt MUST also reflect the chosen story style and can include 3D styles like "3D render" or "claymation".
 
 The ENTIRE output must be a single JSON object adhering to the output schema.
 {{/if}}
-`;
+`,
+});
 
 const generateEducationalScriptFlow = ai.defineFlow(
   {
@@ -100,23 +106,14 @@ const generateEducationalScriptFlow = ai.defineFlow(
     inputSchema: GenerateEducationalScriptInputSchema,
     outputSchema: GenerateEducationalScriptOutputSchema,
   },
-  async input => {
+  async (input) => {
     if (!input.promptText && !input.imageDataUri && !input.userProvidedScript && !input.userProvidedAnswerText && !input.modificationRequest) {
         throw new Error("No content input provided. Please enter a prompt, provide an image, or fill in the script/answer fields.");
     }
 
-    const {output} = await ai.generate({
-      model: 'googleai/gemini-1.5-flash-latest',
-      prompt: {
-        template: educationalScriptPromptTemplate,
-        input: {
-          ...input,
-          animationStyle: input.animationStyle || 'Standard', // Default to standard if not provided
-        },
-      },
-      output: {
-        schema: GenerateEducationalScriptOutputSchema,
-      },
+    const {output} = await educationalScriptPrompt({
+        ...input,
+        animationStyle: input.animationStyle || 'Standard', // Default to standard if not provided
     });
 
     if (!output) {
