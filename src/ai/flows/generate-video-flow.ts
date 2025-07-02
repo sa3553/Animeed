@@ -74,36 +74,29 @@ const generateVideoFlow = ai.defineFlow(
         ? generateVoiceOver({
             dialogueLines: allDialogueLines,
             languageCode: input.languageCode,
-          }).catch(error => {
-            console.warn('Voice-over generation failed. Will attempt to fall back to subtitles.', error);
-            return { error: error }; // Return an error object for graceful handling
           })
         : Promise.resolve(null);
       
-      const [scenesWithImageUris, voiceOverResult] = await Promise.all([
-          Promise.all(imagePromises),
-          voiceOverPromise,
-      ]);
-
+      const scenesWithImageUris = await Promise.all(imagePromises);
+      
       let audioUrl: string | null = null;
       let useSubtitles = false;
 
-      if (!voiceOverResult) {
-        console.log('No dialogue found in script. Video will be generated without audio or subtitles.');
-      } else if (voiceOverResult.error) {
-        const error = voiceOverResult.error as Error;
-        if (error.message && error.message.includes('quota')) {
-            console.warn('Voice-over quota exceeded. Falling back to video with subtitles.');
+      try {
+        const voiceOverResult = await voiceOverPromise;
+        if(voiceOverResult) {
+            audioUrl = voiceOverResult.audioDataUri;
+        }
+      } catch (error) {
+        console.warn('Voice-over generation failed. Checking for fallback to subtitles.', error);
+        if (error instanceof Error && error.message.includes('quota')) {
             useSubtitles = true;
         } else {
-            // For other, unexpected errors, re-throw a new, clean error to fail the whole process safely.
-            const errorMessage = error instanceof Error ? error.message : 'Voice-over generation failed with an unknown error.';
-            throw new Error(errorMessage);
+            // For any other voice-over error, re-throw to be caught by the main catch block.
+            throw error;
         }
-      } else {
-        const successfulVoiceResult = voiceOverResult as GenerateVoiceOverOutput;
-        audioUrl = successfulVoiceResult.audioDataUri;
       }
+
 
       // Step 4: Assemble and Render Video
       console.log('Assembling and rendering video...');
