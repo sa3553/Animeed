@@ -18,6 +18,7 @@ import {
   type GenerateVideoInput,
   type GenerateVideoOutput,
   type Scene,
+  type GenerateVoiceOverOutput,
 } from '@/ai/schemas';
 
 interface SceneWithImageUrl extends Scene {
@@ -54,48 +55,53 @@ const generateVideoFlow = ai.defineFlow(
         throw new Error('Script generation failed or produced no scenes.');
       }
 
-      // Step 2: Generate Images
-      console.log(`Generating ${scriptResult.scenes.length} scene images...`);
-      const scenesWithImageUris: SceneWithImageUrl[] = await Promise.all(
-        scriptResult.scenes.map(async (scene) => {
-          try {
-            const imageResult = await generateSceneImage({ imagePrompt: scene.imagePrompt });
-            // Use the generated data URI directly instead of uploading
-            return { ...scene, imageUrl: imageResult.imageDataUri };
-          } catch (e) {
-            const errorMessage = e instanceof Error ? e.message : JSON.stringify(e);
-            console.error(`Failed to generate image for scene ${scene.sceneNumber}. Error: ${errorMessage}`);
-            // Use a placeholder URL on failure
-            return { ...scene, imageUrl: 'https://placehold.co/1080x1920.png' };
-          }
-        })
-      );
-
-      // Step 3: Generate Audio (with fallback to subtitles)
-      console.log('Attempting to generate voice-over...');
-      const allDialogueLines = scenesWithImageUris.flatMap(scene => scene.dialogueAndNarratorLines);
+      // Step 2 & 3: Generate Images and Audio in Parallel
+      console.log(`Generating ${scriptResult.scenes.length} scene images and voice-over in parallel...`);
       
+      const imagePromises = scriptResult.scenes.map(async (scene) => {
+        try {
+          const imageResult = await generateSceneImage({ imagePrompt: scene.imagePrompt });
+          return { ...scene, imageUrl: imageResult.imageDataUri };
+        } catch (e) {
+          const errorMessage = e instanceof Error ? e.message : JSON.stringify(e);
+          console.error(`Failed to generate image for scene ${scene.sceneNumber}. Error: ${errorMessage}`);
+          return { ...scene, imageUrl: 'https://placehold.co/1080x1920.png' };
+        }
+      });
+
+      const allDialogueLines = scriptResult.scenes.flatMap(scene => scene.dialogueAndNarratorLines);
+      const voiceOverPromise = (allDialogueLines.length > 0)
+        ? generateVoiceOver({
+            dialogueLines: allDialogueLines,
+            languageCode: input.languageCode,
+          }).catch(error => {
+            console.warn('Voice-over generation failed. Will attempt to fall back to subtitles.', error);
+            return { error: error }; // Return an error object for graceful handling
+          })
+        : Promise.resolve(null);
+      
+      const [scenesWithImageUris, voiceOverResult] = await Promise.all([
+          Promise.all(imagePromises),
+          voiceOverPromise,
+      ]);
+
       let audioUrl: string | null = null;
       let useSubtitles = false;
 
-      if (allDialogueLines.length > 0) {
-          try {
-              const voiceResult = await generateVoiceOver({
-                  dialogueLines: allDialogueLines,
-                  languageCode: input.languageCode,
-              });
-              audioUrl = voiceResult.audioDataUri;
-          } catch (error) {
-              if (error instanceof Error && error.message.includes('quota')) {
-                  console.warn('Voice-over quota exceeded. Falling back to video with subtitles.');
-                  useSubtitles = true;
-              } else {
-                  // For other errors, re-throw to fail the process
-                  throw error;
-              }
-          }
+      if (!voiceOverResult) {
+        console.log('No dialogue found in script. Video will be generated without audio or subtitles.');
+      } else if (voiceOverResult.error) {
+        const error = voiceOverResult.error as Error;
+        if (error.message && error.message.includes('quota')) {
+            console.warn('Voice-over quota exceeded. Falling back to video with subtitles.');
+            useSubtitles = true;
+        } else {
+            // For other, unexpected errors, re-throw to fail the whole process
+            throw error;
+        }
       } else {
-          console.log('No dialogue found in script. Video will be generated without audio or subtitles.');
+        const successfulVoiceResult = voiceOverResult as GenerateVoiceOverOutput;
+        audioUrl = successfulVoiceResult.audioDataUri;
       }
 
       // Step 4: Assemble and Render Video
