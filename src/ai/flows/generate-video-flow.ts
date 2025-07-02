@@ -96,8 +96,9 @@ const generateVideoFlow = ai.defineFlow(
             console.warn('Voice-over quota exceeded. Falling back to video with subtitles.');
             useSubtitles = true;
         } else {
-            // For other, unexpected errors, re-throw to fail the whole process
-            throw error;
+            // For other, unexpected errors, re-throw a new, clean error to fail the whole process safely.
+            const errorMessage = error instanceof Error ? error.message : 'Voice-over generation failed with an unknown error.';
+            throw new Error(errorMessage);
         }
       } else {
         const successfulVoiceResult = voiceOverResult as GenerateVoiceOverOutput;
