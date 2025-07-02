@@ -232,18 +232,24 @@ const generateVideoFlow = ai.defineFlow(
         };
     } catch (error) {
         console.error("Error calling Creatomate render API:", JSON.stringify(error, null, 2));
-        let errorMessage = "An unknown error occurred during video rendering.";
+        
+        let extractedMessage = "";
         if (error instanceof Error) {
-            errorMessage = error.message;
+            extractedMessage = error.message;
         } else if (typeof error === 'object' && error !== null) {
             const errObj = error as any;
              if (Array.isArray(errObj) && errObj[0]?.message) {
-                errorMessage = errObj[0].message;
-            } else {
-                errorMessage = errObj.message || errObj.hint || JSON.stringify(errObj);
+                extractedMessage = errObj[0].message;
+            } else if (errObj.message) {
+                extractedMessage = errObj.message;
+            } else if (errObj.hint) {
+                extractedMessage = errObj.hint;
             }
         }
-        throw new Error(`Video rendering failed: ${errorMessage}`);
+
+        const finalMessage = extractedMessage || JSON.stringify(error) || "An unknown error occurred during video rendering.";
+
+        throw new Error(`Video rendering failed: ${finalMessage}`);
     }
   }
 );
