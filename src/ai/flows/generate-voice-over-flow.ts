@@ -65,33 +65,56 @@ const generateVoiceOverFlow = ai.defineFlow(
         throw new Error("No dialogue lines provided for voice-over generation.");
     }
     
-    // Create the multi-speaker prompt string
-    const multiSpeakerPrompt = dialogueLines
-        .map(d => `${d.characterName}: ${d.line}`)
-        .join('\n');
-
-    // Dynamically assign voices to characters
     const uniqueCharacters = [...new Set(dialogueLines.map(d => d.characterName))];
-    const speakerVoiceConfigs = uniqueCharacters.map((characterName, index) => ({
-        speaker: characterName,
-        voiceConfig: {
-            // Cycle through available prebuilt voices
-            prebuiltVoiceConfig: { voiceName: PREBUILT_VOICES[index % PREBUILT_VOICES.length] },
-        },
-    }));
+    let ttsPrompt: string;
+    let speechConfig: any; // Using 'any' for flexibility between single/multi speaker config
+
+    if (uniqueCharacters.length <= 1) {
+        // Single speaker mode
+        ttsPrompt = dialogueLines.map(d => d.line).join('\n');
+        speechConfig = {
+            voiceConfig: {
+                prebuiltVoiceConfig: { voiceName: PREBUILT_VOICES[0] },
+            },
+        };
+    } else {
+        // Multi-speaker mode (for 2 or more unique characters)
+        // Map original character names to "Speaker1" and "Speaker2" to satisfy the API constraint.
+        const characterToSpeakerMap = new Map<string, string>();
+        uniqueCharacters.forEach((char, index) => {
+            characterToSpeakerMap.set(char, `Speaker${(index % 2) + 1}`);
+        });
+
+        ttsPrompt = dialogueLines
+            .map(d => `${characterToSpeakerMap.get(d.characterName)}: ${d.line}`)
+            .join('\n');
+
+        speechConfig = {
+            multiSpeakerVoiceConfig: {
+                speakerVoiceConfigs: [
+                    {
+                        speaker: 'Speaker1',
+                        voiceConfig: { prebuiltVoiceConfig: { voiceName: PREBUILT_VOICES[0] } },
+                    },
+                    {
+                        speaker: 'Speaker2',
+                        voiceConfig: { prebuiltVoiceConfig: { voiceName: PREBUILT_VOICES[1] } },
+                    },
+                ]
+            },
+        };
+    }
 
     try {
         const { media } = await ai.generate({
             model: 'googleai/gemini-2.5-flash-preview-tts',
             config: {
                 responseModalities: ['AUDIO'],
-                speechConfig: {
-                    multiSpeakerVoiceConfig: { speakerVoiceConfigs },
-                },
+                speechConfig: speechConfig,
                 // Note: Gemini TTS currently has primary support for English ('en-US').
                 // The languageCode parameter from the input may not be fully supported.
             },
-            prompt: multiSpeakerPrompt,
+            prompt: ttsPrompt,
         });
 
         if (!media || !media.url) {
