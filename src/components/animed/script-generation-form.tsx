@@ -32,7 +32,6 @@ const formSchema = z.object({
   style: z.enum(storyStyles),
   animationStyle: z.enum(animationStyles),
   transitionStyle: z.enum(transitionStyles).optional(),
-  watermarkText: z.string().optional(),
 }).superRefine((data, ctx) => {
     switch (data.inputType) {
         case 'Question':
@@ -97,7 +96,6 @@ export function ScriptGenerationForm({ selectedLanguage }: ScriptGenerationFormP
       style: 'Anime',
       animationStyle: 'Standard',
       transitionStyle: 'Fade',
-      watermarkText: '',
     },
   });
 
@@ -257,7 +255,6 @@ export function ScriptGenerationForm({ selectedLanguage }: ScriptGenerationFormP
         animationStyle: data.animationStyle,
         transitionStyle: data.transitionStyle,
         languageCode: selectedLanguage,
-        watermarkText: data.watermarkText,
       });
 
       if (!result || !result.renderId) {
@@ -493,21 +490,6 @@ export function ScriptGenerationForm({ selectedLanguage }: ScriptGenerationFormP
                             <FormMessage />
                         </FormItem>
                         )}
-                    />
-                  </div>
-                  <div className="sm:col-span-2">
-                    <FormField
-                      control={form.control}
-                      name="watermarkText"
-                      render={({ field }) => (
-                        <FormItem>
-                          <FormLabel className="text-lg">Watermark (Optional)</FormLabel>
-                          <FormControl>
-                            <Input placeholder="e.g., Your Channel Name" {...field} className="text-base" />
-                          </FormControl>
-                          <FormMessage />
-                        </FormItem>
-                      )}
                     />
                   </div>
                 </div>

@@ -20,7 +20,6 @@ export const GenerateEducationalScriptInputSchema = z.object({
     .describe('The requested animation style, such as "Standard" or "Dynamic Reveal".'),
   languageCode: z.string().describe('The ISO 639-1 code for the desired language of the script text (e.g., "en", "te"). Image prompts should remain in English.'),
   transitionStyle: z.string().optional().describe('The transition style between video scenes (e.g., Fade, Wipe Left).'),
-  watermarkText: z.string().optional().describe('Optional text to display as a watermark on the video.'),
   existingScriptJson: z.string().optional().describe('The full JSON of the previously generated script, to be modified.'),
   modificationRequest: z.string().optional().describe('A user request to modify the existing script (e.g., "make it simpler", "add a character").'),
 });
