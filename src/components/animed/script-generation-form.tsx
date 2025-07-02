@@ -21,6 +21,7 @@ import { Input } from '../ui/input';
 
 const storyStyles = ["Pushpa", "Baahubali", "Sci-fi", "Anime", "Mythological"] as const;
 const animationStyles = ["Standard", "Dynamic Reveal"] as const;
+const transitionStyles = ["None", "Fade", "Wipe Left", "Wipe Right", "Circular Crop"] as const;
 const inputTypes = ["Question", "Script", "Answer"] as const;
 
 const formSchema = z.object({
@@ -30,6 +31,7 @@ const formSchema = z.object({
   userProvidedAnswerText: z.string().optional(),
   style: z.enum(storyStyles),
   animationStyle: z.enum(animationStyles),
+  transitionStyle: z.enum(transitionStyles).optional(),
 }).superRefine((data, ctx) => {
     switch (data.inputType) {
         case 'Question':
@@ -93,6 +95,7 @@ export function ScriptGenerationForm({ selectedLanguage }: ScriptGenerationFormP
       userProvidedAnswerText: '',
       style: 'Anime',
       animationStyle: 'Standard',
+      transitionStyle: 'Fade',
     },
   });
 
@@ -250,6 +253,7 @@ export function ScriptGenerationForm({ selectedLanguage }: ScriptGenerationFormP
         imageDataUri: uploadedImage || undefined,
         style: data.style,
         animationStyle: data.animationStyle,
+        transitionStyle: data.transitionStyle,
         languageCode: selectedLanguage,
       });
 
@@ -464,6 +468,30 @@ export function ScriptGenerationForm({ selectedLanguage }: ScriptGenerationFormP
                       </FormItem>
                       )}
                   />
+                  <div className="sm:col-span-2">
+                    <FormField
+                        control={form.control}
+                        name="transitionStyle"
+                        render={({ field }) => (
+                        <FormItem>
+                            <FormLabel className="text-lg">Scene Transition Style</FormLabel>
+                            <Select onValueChange={field.onChange} defaultValue={field.value}>
+                            <FormControl>
+                                <SelectTrigger className="text-base">
+                                <SelectValue placeholder="Select a transition" />
+                                </SelectTrigger>
+                            </FormControl>
+                            <SelectContent>
+                                {transitionStyles.map((style) => (
+                                <SelectItem key={style} value={style} className="text-base">{style}</SelectItem>
+                                ))}
+                            </SelectContent>
+                            </Select>
+                            <FormMessage />
+                        </FormItem>
+                        )}
+                    />
+                  </div>
                 </div>
             </CardContent>
             <CardFooter>

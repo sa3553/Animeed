@@ -106,6 +106,26 @@ const generateVideoFlow = ai.defineFlow(
     const totalSceneDuration = sceneDurations.reduce((total, duration) => total + duration, 0);
     const finalDuration = TITLE_CARD_DURATION_SECONDS + totalSceneDuration;
 
+    const createTransition = (style?: string) => {
+      const duration = 1.0; // 1 second for the transition
+      if (!style || style === 'None') {
+        return undefined;
+      }
+
+      switch (style) {
+        case 'Fade':
+          return new Creatomate.Fade({ duration });
+        case 'Wipe Left':
+          return new Creatomate.Wipe({ duration, direction: 'left' });
+        case 'Wipe Right':
+          return new Creatomate.Wipe({ duration, direction: 'right' });
+        case 'Circular Crop':
+          return new Creatomate.CircularWipe({ duration });
+        default:
+          return undefined;
+      }
+    };
+
     const elements: (Creatomate.Image | Creatomate.Audio | Creatomate.Text | Creatomate.Rectangle)[] = [];
 
     if (audioUrl && !useSubtitles) {
@@ -124,6 +144,7 @@ const generateVideoFlow = ai.defineFlow(
             time: sceneStartTime,
             duration: duration,
             source: scene.imageUrl || 'https://placehold.co/1080x1920.png',
+            transition: createTransition(input.transitionStyle),
             animations: [
               new Creatomate.Scale({
                 startScale: '100%',
@@ -135,12 +156,20 @@ const generateVideoFlow = ai.defineFlow(
         sceneStartTime += duration;
     });
 
-    // Add title card elements
+    // Add title card elements with a fade out effect
+    const titleCardFadeOut = new Creatomate.Fade({
+        easing: 'linear',
+        duration: 1,
+        fadeType: 'out',
+        time: 'end-1', // Start the fade out 1 second before the elements end
+    });
+
     elements.push(new Creatomate.Image({
         track: 2,
         time: 0,
         duration: TITLE_CARD_DURATION_SECONDS,
         source: scenesWithImageUris[0]?.imageUrl || 'https://placehold.co/1080x1920.png',
+        animations: [titleCardFadeOut],
     }));
     elements.push(new Creatomate.Rectangle({
         track: 3,
@@ -149,6 +178,7 @@ const generateVideoFlow = ai.defineFlow(
         width: '100%',
         height: '100%',
         fillColor: 'rgba(0,0,0,0.6)',
+        animations: [titleCardFadeOut],
     }));
     elements.push(new Creatomate.Text({
         track: 4,
@@ -164,6 +194,7 @@ const generateVideoFlow = ai.defineFlow(
         xAlignment: '50%',
         yAlignment: '50%',
         fillColor: '#ffffff',
+        animations: [titleCardFadeOut],
     }));
     
     // Add subtitles if fallback is active
@@ -183,17 +214,13 @@ const generateVideoFlow = ai.defineFlow(
             
             const lineStartTime = sceneStartTimeForSubtitles + (lineIndex * timePerLine);
 
-            // RADICAL SIMPLIFICATION:
-            // Remove the background rectangle entirely and use a single, simple text element.
-            // This avoids any potential incompatibility with the older library's rendering of shapes,
-            // which was causing the recurring crash.
             elements.push(new Creatomate.Text({
-              track: 5, // Use a single track for all subtitles.
+              track: 5, 
               time: lineStartTime,
               duration: timePerLine,
               text: subtitleText,
-              fontFamily: 'Arial', // Use a universally safe system font.
-              fontWeight: '700', // Bold for better readability without a background.
+              fontFamily: 'Arial', 
+              fontWeight: '700', 
               y: '85%',
               x: '50%',
               width: '90%',
