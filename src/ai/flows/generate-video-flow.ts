@@ -106,26 +106,6 @@ const generateVideoFlow = ai.defineFlow(
     const totalSceneDuration = sceneDurations.reduce((total, duration) => total + duration, 0);
     const finalDuration = TITLE_CARD_DURATION_SECONDS + totalSceneDuration;
 
-    const createTransition = (style?: string) => {
-      const duration = 1.0; // 1 second for the transition
-      if (!style || style === 'None') {
-        return undefined;
-      }
-
-      switch (style) {
-        case 'Fade':
-          return new Creatomate.Fade({ duration });
-        case 'Wipe Left':
-          return new Creatomate.Wipe({ duration, direction: 'left' });
-        case 'Wipe Right':
-          return new Creatomate.Wipe({ duration, direction: 'right' });
-        case 'Circular Crop':
-          return new Creatomate.CircularWipe({ duration });
-        default:
-          return undefined;
-      }
-    };
-
     const elements: (Creatomate.Image | Creatomate.Audio | Creatomate.Text | Creatomate.Rectangle)[] = [];
 
     if (audioUrl && !useSubtitles) {
@@ -144,7 +124,6 @@ const generateVideoFlow = ai.defineFlow(
             time: sceneStartTime,
             duration: duration,
             source: scene.imageUrl || 'https://placehold.co/1080x1920.png',
-            transition: createTransition(input.transitionStyle),
             animations: [
               new Creatomate.Scale({
                 startScale: '100%',
