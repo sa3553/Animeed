@@ -14,6 +14,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { useToast } from '@/hooks/use-toast';
 import { generateVideo } from '@/ai/flows/generate-video-flow';
+import { extractTextFromImage } from '@/ai/flows/extract-text-from-image-flow';
 import { Loader2, PencilLine, Video, Upload, Camera, FileUp, XCircle, Film } from 'lucide-react';
 import { CameraSnapshotDialog } from '@/components/animed/camera-snapshot-dialog';
 import { Input } from '../ui/input';
@@ -74,6 +75,7 @@ export function ScriptGenerationForm({ selectedLanguage }: ScriptGenerationFormP
   const [uploadedImage, setUploadedImage] = useState<string | null>(null);
   const [uploadedPdf, setUploadedPdf] = useState<File | null>(null);
   const [isCameraDialogOpen, setIsCameraDialogOpen] = useState(false);
+  const [isExtractingText, setIsExtractingText] = useState(false);
 
   const imageInputRef = useRef<HTMLInputElement>(null);
   const pdfInputRef = useRef<HTMLInputElement>(null);
@@ -146,9 +148,38 @@ export function ScriptGenerationForm({ selectedLanguage }: ScriptGenerationFormP
         return;
       }
       const reader = new FileReader();
-      reader.onload = (e) => {
-        setUploadedImage(e.target?.result as string);
+      reader.onload = async (e) => {
+        const dataUri = e.target?.result as string;
+        setUploadedImage(dataUri);
         setUploadedPdf(null); // Can't have both
+
+        setIsExtractingText(true);
+        toast({ title: "Image uploaded.", description: "Extracting text from image..." });
+        try {
+          const result = await extractTextFromImage({ imageDataUri: dataUri });
+          if (result.extractedText && result.extractedText.trim().length > 0) {
+            form.setValue('inputType', 'Answer');
+            form.setValue('userProvidedAnswerText', result.extractedText);
+            toast({
+              title: "Text Extracted from Image!",
+              description: "The 'Provide an Answer' field is now filled with the extracted text.",
+            });
+          } else {
+            toast({
+              title: "No Text Found",
+              description: "We couldn't find any text in the image. You can still use it as visual context.",
+            });
+          }
+        } catch (error) {
+          console.error("OCR Error:", error);
+          toast({
+            title: "Text Extraction Failed",
+            description: "Sorry, we couldn't extract text from the image.",
+            variant: "destructive",
+          });
+        } finally {
+          setIsExtractingText(false);
+        }
       };
       reader.readAsDataURL(file);
     }
@@ -159,14 +190,46 @@ export function ScriptGenerationForm({ selectedLanguage }: ScriptGenerationFormP
     if (file) {
       setUploadedPdf(file);
       setUploadedImage(null); // Can't have both
-      toast({ title: "PDF Upload Not Implemented", description: "Processing scripts from PDF files is not yet supported." });
+      toast({ 
+        title: "PDF Upload Not Supported", 
+        description: "Text extraction from PDF is not available. Please take a screenshot of the page and upload it as an image.",
+        duration: 5000,
+      });
     }
   };
   
-  const handleSnapshot = (dataUri: string) => {
+  const handleSnapshot = async (dataUri: string) => {
     setUploadedImage(dataUri);
     setUploadedPdf(null); // Can't have both
-    toast({ title: "Image Captured!", description: "The photo from your camera has been attached." });
+    
+    setIsExtractingText(true);
+    toast({ title: "Image Captured!", description: "Extracting text from snapshot..." });
+    
+    try {
+        const result = await extractTextFromImage({ imageDataUri: dataUri });
+        if (result.extractedText && result.extractedText.trim().length > 0) {
+            form.setValue('inputType', 'Answer');
+            form.setValue('userProvidedAnswerText', result.extractedText);
+            toast({
+              title: "Text Extracted from Snapshot!",
+              description: "The 'Provide an Answer' field is now filled with the extracted text.",
+            });
+        } else {
+            toast({
+              title: "No Text Found",
+              description: "We couldn't find any text in the snapshot. You can still use it as visual context.",
+            });
+        }
+    } catch (error) {
+        console.error("OCR Error:", error);
+        toast({
+          title: "Text Extraction Failed",
+          description: "Sorry, we couldn't extract text from the snapshot.",
+          variant: "destructive",
+        });
+    } finally {
+        setIsExtractingText(false);
+    }
   };
 
   const onSubmit: SubmitHandler<FormValues> = async (data) => {
@@ -303,20 +366,26 @@ export function ScriptGenerationForm({ selectedLanguage }: ScriptGenerationFormP
               <div className="space-y-2">
                 <FormLabel className="text-lg">Add Visual Context (Optional)</FormLabel>
                 <div className="flex flex-wrap items-center gap-2">
-                    <Button type="button" variant="outline" onClick={() => imageInputRef.current?.click()}>
+                    <Button type="button" variant="outline" onClick={() => imageInputRef.current?.click()} disabled={isExtractingText}>
                         <Upload className="mr-2 h-4 w-4" /> Upload Image
                     </Button>
                     <input type="file" ref={imageInputRef} accept="image/*" className="hidden" onChange={handleImageUpload} />
                     
-                    <Button type="button" variant="outline" onClick={() => setIsCameraDialogOpen(true)}>
+                    <Button type="button" variant="outline" onClick={() => setIsCameraDialogOpen(true)} disabled={isExtractingText}>
                         <Camera className="mr-2 h-4 w-4" /> Take Photo
                     </Button>
 
-                    <Button type="button" variant="outline" onClick={() => pdfInputRef.current?.click()}>
+                    <Button type="button" variant="outline" onClick={() => pdfInputRef.current?.click()} disabled={isExtractingText}>
                         <FileUp className="mr-2 h-4 w-4" /> Upload PDF
                     </Button>
                     <input type="file" ref={pdfInputRef} accept=".pdf" className="hidden" onChange={handlePdfUpload} />
                 </div>
+                {isExtractingText && (
+                  <div className="flex items-center gap-2 text-sm text-muted-foreground p-2 border rounded-md bg-muted/50">
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                      <span>Extracting text from image...</span>
+                  </div>
+                )}
               </div>
 
               {(uploadedImage || uploadedPdf) && (
@@ -337,7 +406,9 @@ export function ScriptGenerationForm({ selectedLanguage }: ScriptGenerationFormP
                           variant="ghost" 
                           size="icon" 
                           className="absolute -top-3 -right-3 h-7 w-7 rounded-full bg-background"
-                          onClick={() => { setUploadedImage(null); setUploadedPdf(null); }}>
+                          onClick={() => { setUploadedImage(null); setUploadedPdf(null); }}
+                          disabled={isExtractingText}
+                          >
                           <XCircle className="h-6 w-6 text-destructive" />
                       </Button>
                   </div>
@@ -368,7 +439,7 @@ export function ScriptGenerationForm({ selectedLanguage }: ScriptGenerationFormP
               />
             </CardContent>
             <CardFooter>
-              <Button type="submit" disabled={isLoading} size="lg" className="w-full text-lg">
+              <Button type="submit" disabled={isLoading || isExtractingText} size="lg" className="w-full text-lg">
                   {isLoading ? <Loader2 className="mr-2 h-5 w-5 animate-spin" /> : <Video className="mr-2 h-5 w-5" />}
                   {isLoading ? loadingMessage : 'Generate Your Video'}
               </Button>

@@ -87,3 +87,18 @@ export const GenerateVoiceOverOutputSchema = z.object({
     progress: z.string().describe('Progress summary of the voice-over generation.'),
 });
 export type GenerateVoiceOverOutput = z.infer<typeof GenerateVoiceOverOutputSchema>;
+
+// From: extract-text-from-image-flow.ts
+export const ExtractTextFromImageInputSchema = z.object({
+    imageDataUri: z
+      .string()
+      .describe(
+        "An image to extract text from, as a data URI. Format: 'data:<mimetype>;base64,<encoded_data>'."
+      ),
+  });
+export type ExtractTextFromImageInput = z.infer<typeof ExtractTextFromImageInputSchema>;
+  
+export const ExtractTextFromImageOutputSchema = z.object({
+    extractedText: z.string().describe('The text extracted from the image.'),
+});
+export type ExtractTextFromImageOutput = z.infer<typeof ExtractTextFromImageOutputSchema>;
