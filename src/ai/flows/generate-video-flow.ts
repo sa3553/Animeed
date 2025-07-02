@@ -205,7 +205,7 @@ const generateVideoFlow = ai.defineFlow(
                 time: lineStartTime,
                 duration: timePerLine,
                 text: subtitleText,
-                fontFamily: 'Arial', 
+                fontFamily: 'Noto Sans', 
                 fontWeight: '700', 
                 y: '85%',
                 x: '50%',
