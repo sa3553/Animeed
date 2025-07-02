@@ -205,7 +205,7 @@ const generateVideoFlow = ai.defineFlow(
                 time: lineStartTime,
                 duration: timePerLine,
                 text: subtitleText,
-                fontFamily: 'Noto Sans', 
+                fontFamily: 'Noto Sans', // Using a universal font
                 fontWeight: '700', 
                 y: '85%',
                 x: '50%',
@@ -254,7 +254,10 @@ const generateVideoFlow = ai.defineFlow(
               }
           }
 
-          const finalMessage = extractedMessage || JSON.stringify(error) || "An unknown error occurred during video rendering.";
+          let finalMessage = extractedMessage;
+          if (!finalMessage || finalMessage.trim() === '{}' || finalMessage.trim() === '') {
+              finalMessage = 'The rendering service returned an unspecified error. This can be caused by very long scripts creating too many scenes or assets. Please try generating a shorter video.';
+          }
 
           throw new Error(`Video rendering failed: ${finalMessage}`);
       }
