@@ -122,15 +122,11 @@ const generateVideoFlow = ai.defineFlow(
         time: 0,
         duration: TITLE_CARD_DURATION_SECONDS,
         elements: [
-            // Background image for the title card
-            new Creatomate.Image({
-                source: scenesWithImageUris[0]?.imageUrl || 'https://placehold.co/1080x1920.png',
-            }),
-            // Darkening overlay
+            // Use a solid black background for maximum reliability
             new Creatomate.Rectangle({
                 width: '100%',
                 height: '100%',
-                fillColor: 'rgba(0,0,0,0.6)',
+                fillColor: 'rgba(0,0,0,1)',
             }),
             // Title text
             new Creatomate.Text({
