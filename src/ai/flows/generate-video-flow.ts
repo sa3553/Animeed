@@ -235,6 +235,24 @@ const generateVideoFlow = ai.defineFlow(
       });
     }
 
+    if (input.watermarkText && input.watermarkText.trim() !== '') {
+        elements.push(new Creatomate.Text({
+            track: 6, // High track number to be on top
+            time: 0,
+            duration: finalDuration,
+            text: input.watermarkText,
+            fontFamily: 'Poppins',
+            fontWeight: '400',
+            x: '98%',
+            y: '98%',
+            width: '90%',
+            height: '10%',
+            xAlignment: '100%', // right align
+            yAlignment: '100%', // bottom align
+            fillColor: 'rgba(255, 255, 255, 0.7)',
+        }));
+    }
+
     const source = new Creatomate.Source({
       outputFormat: 'mp4',
       width: 1080,
