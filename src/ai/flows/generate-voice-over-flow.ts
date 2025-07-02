@@ -1,7 +1,7 @@
 
 'use server';
 /**
- * @fileOverview An AI agent that generates voice-over from structured dialogue using a Coqui TTS server.
+ * @fileOverview An AI agent that generates voice-over from structured dialogue using Gemini TTS.
  *
  * - generateVoiceOver - A function that handles the voice-over generation process.
  */
@@ -13,6 +13,40 @@ import {
   type GenerateVoiceOverInput,
   type GenerateVoiceOverOutput,
 } from '@/ai/schemas';
+import wav from 'wav';
+
+// Helper function to convert raw PCM audio data to WAV format
+async function toWav(
+  pcmData: Buffer,
+  channels = 1,
+  rate = 24000,
+  sampleWidth = 2
+): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const writer = new wav.Writer({
+      channels,
+      sampleRate: rate,
+      bitDepth: sampleWidth * 8,
+    });
+
+    const bufs: any[] = [];
+    writer.on('error', reject);
+    writer.on('data', function (d) {
+      bufs.push(d);
+    });
+    writer.on('end', function () {
+      resolve(Buffer.concat(bufs).toString('base64'));
+    });
+
+    writer.write(pcmData);
+    writer.end();
+  });
+}
+
+const PREBUILT_VOICES = [
+    'Algenib', 'Achernar', 'Enif', 'Canopus', 'Spica', 'Antares', 
+    'Procyon', 'Sirius', 'Arcturus', 'Capella', 'Rigel', 'Vega'
+];
 
 export async function generateVoiceOver(
   input: GenerateVoiceOverInput
@@ -30,54 +64,61 @@ const generateVoiceOverFlow = ai.defineFlow(
     if (!dialogueLines || dialogueLines.length === 0) {
         throw new Error("No dialogue lines provided for voice-over generation.");
     }
-
-    const coquiTtsServerUrl = process.env.COQUI_TTS_SERVER_URL;
-    if (!coquiTtsServerUrl) {
-        throw new Error("Coqui TTS server URL is not configured. Please set COQUI_TTS_SERVER_URL in your environment variables.");
-    }
-
-    // Coqui TTS basic API doesn't support multi-speaker prompts directly.
-    // We will concatenate all dialogue lines into a single text block.
-    // This is a simplification from the previous multi-speaker implementation.
-    const fullScript = dialogueLines
-        .map(d => (d.characterName !== 'Narrator' ? `${d.characterName} says: ${d.line}` : d.line))
+    
+    // Create the multi-speaker prompt string
+    const multiSpeakerPrompt = dialogueLines
+        .map(d => `${d.characterName}: ${d.line}`)
         .join('\n');
 
+    // Dynamically assign voices to characters
+    const uniqueCharacters = [...new Set(dialogueLines.map(d => d.characterName))];
+    const speakerVoiceConfigs = uniqueCharacters.map((characterName, index) => ({
+        speaker: characterName,
+        voiceConfig: {
+            // Cycle through available prebuilt voices
+            prebuiltVoiceConfig: { voiceName: PREBUILT_VOICES[index % PREBUILT_VOICES.length] },
+        },
+    }));
+
     try {
-        const response = await fetch(`${coquiTtsServerUrl}/api/tts`, {
-            method: 'POST',
-            headers: {
-                'Content-Type': 'application/json',
-                'Accept': 'audio/wav',
+        const { media } = await ai.generate({
+            model: 'googleai/gemini-2.5-flash-preview-tts',
+            config: {
+                responseModalities: ['AUDIO'],
+                speechConfig: {
+                    multiSpeakerVoiceConfig: { speakerVoiceConfigs },
+                },
+                // Note: Gemini TTS currently has primary support for English ('en-US').
+                // The languageCode parameter from the input may not be fully supported.
             },
-            body: JSON.stringify({
-                text: fullScript,
-                // Passing language code. The Coqui server must have a model that supports it.
-                // You may need to configure speaker_id or model_name depending on your server setup.
-                // This example uses a basic configuration.
-                language_id: languageCode,
-            }),
+            prompt: multiSpeakerPrompt,
         });
 
-        if (!response.ok) {
-            const errorBody = await response.text();
-            throw new Error(`Coqui TTS server returned an error: ${response.status} ${response.statusText} - ${errorBody}`);
+        if (!media || !media.url) {
+            throw new Error("Gemini TTS did not return any media.");
         }
+
+        // The returned media URL is a data URI with base64 encoded raw PCM audio
+        // e.g., data:audio/pcm;rate=24000;channels=1;encoding=linear16,BASE64_DATA
+        const audioBuffer = Buffer.from(
+            media.url.substring(media.url.indexOf(',') + 1),
+            'base64'
+        );
         
-        const audioBuffer = await response.arrayBuffer();
-        const wavBase64 = Buffer.from(audioBuffer).toString('base64');
+        const wavBase64 = await toWav(audioBuffer);
 
         return {
             audioDataUri: `data:audio/wav;base64,${wavBase64}`,
-            progress: `Voice-over for language '${languageCode}' generated successfully using Coqui TTS.`,
+            progress: `Voice-over generated successfully using Gemini TTS.`,
         };
 
     } catch (error) {
-        console.error("Error during Coqui TTS generation:", error);
+        console.error("Error during Gemini TTS generation:", error);
         if (error instanceof Error) {
-            throw new Error(`Failed to generate voice-over with Coqui TTS: ${error.message}`);
+            // Re-throw specific errors to be handled by the calling flow (e.g., quota errors)
+            throw new Error(`Failed to generate voice-over with Gemini TTS: ${error.message}`);
         }
-        throw new Error('An unexpected error occurred during Coqui TTS voice-over generation.');
+        throw new Error('An unexpected error occurred during Gemini TTS voice-over generation.');
     }
   }
 );
