@@ -147,19 +147,19 @@ export function StoryPlayer({ storyAssets }: StoryPlayerProps) {
                 <Button variant="default" size="icon" onClick={togglePlayPause} className="h-16 w-16 rounded-full shadow-lg">
                     {isPlaying ? <Pause className="h-8 w-8" /> : <Play className="h-8 w-8" />}
                 </Button>
-                 <div className="w-10 h-10" />
+                <div className="w-10 h-10" />
             </div>
         </div>
 
-        <div className="p-4 border-t">
-            <h3 className="font-bold mb-2 text-center">Download Story Assets</h3>
+        <div className="p-4 border-t bg-card">
+            <h3 className="font-bold mb-3 text-center text-lg">Download Story Assets</h3>
             <div className="flex flex-col gap-2">
-                <Button variant="outline" onClick={() => handleDownload(audioDataUri, 'voiceover.wav')} disabled={!audioDataUri}>
-                    <Download className="mr-2" /> Download Full Audio
+                <Button variant="outline" onClick={() => handleDownload(audioDataUri, `${script.storyTitle.replace(/\s/g, '_')}_audio.wav`)} disabled={!audioDataUri}>
+                    <Download className="mr-2 h-4 w-4" /> Download Full Audio
                 </Button>
                 {scenesWithImages.map(scene => (
-                     <Button key={scene.sceneNumber} variant="outline" onClick={() => handleDownload(scene.imageDataUri, `scene_${scene.sceneNumber}.png`)}>
-                        <Download className="mr-2" /> Download Scene {scene.sceneNumber} Image
+                     <Button key={scene.sceneNumber} variant="outline" onClick={() => handleDownload(scene.imageDataUri, `${script.storyTitle.replace(/\s/g, '_')}_scene_${scene.sceneNumber}.png`)}>
+                        <Download className="mr-2 h-4 w-4" /> Download Scene {scene.sceneNumber} Image
                     </Button>
                 ))}
             </div>
