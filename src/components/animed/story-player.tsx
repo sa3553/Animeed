@@ -141,6 +141,10 @@ export function StoryPlayer({ storyTitle, scenes, audioDataUri, useSubtitles }: 
 
   const currentScene = scenes[currentSceneIndex];
 
+  const imageAnimationStyle = isPlaying
+    ? { animation: `kenburns-zoom-in ${currentScene?.durationInSeconds || 7}s ease-out forwards` }
+    : {};
+
   return (
     <Card className="mt-8 shadow-lg">
       <CardHeader>
@@ -153,7 +157,15 @@ export function StoryPlayer({ storyTitle, scenes, audioDataUri, useSubtitles }: 
       <CardContent>
         <div className="relative w-full aspect-[9/16] bg-black rounded-lg overflow-hidden border">
           {currentScene && (
-            <Image src={currentScene.imageDataUri} alt={currentScene.title} layout="fill" objectFit="cover" className="transition-opacity duration-300 ease-in-out" key={currentScene.sceneNumber} />
+            <Image 
+                src={currentScene.imageDataUri} 
+                alt={currentScene.title} 
+                layout="fill" 
+                objectFit="cover" 
+                className="transition-opacity duration-300 ease-in-out" 
+                key={currentScene.sceneNumber}
+                style={imageAnimationStyle}
+             />
           )}
           {currentSubtitle && (
             <div className="absolute bottom-5 left-5 right-5 p-2 bg-black/70 rounded-md text-center">
