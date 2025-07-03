@@ -24,7 +24,6 @@ export function StoryPlayer({ assets }: StoryPlayerProps) {
   const animationFrameRef = useRef<number>();
 
   const currentScene = scenesWithImages[currentSceneIndex];
-  const totalDuration = scenesWithImages.reduce((acc, scene) => acc + scene.durationInSeconds, 0);
 
   // Function to clear all scheduled scene changes
   const clearTimeouts = () => {
@@ -115,10 +114,10 @@ export function StoryPlayer({ assets }: StoryPlayerProps) {
             layout="fill"
             objectFit="cover"
             className="animate-kenburns-zoom-in"
-            style={{ animationDuration: `${totalDuration}s` }}
+            style={{ animationDuration: `${currentScene.durationInSeconds}s` }}
           />
           {dialogueText && (
-            <div className="absolute bottom-0 left-0 right-0 p-4 bg-black/60">
+            <div key={`${currentScene.sceneNumber}-dialogue`} className="absolute bottom-0 left-0 right-0 p-4 bg-black/60 animate-slide-in-bottom">
               <p className="text-white text-center text-lg md:text-xl font-semibold whitespace-pre-wrap">
                 {dialogueText}
               </p>
