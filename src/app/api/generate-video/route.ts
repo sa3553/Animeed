@@ -7,7 +7,7 @@ export async function POST(request: NextRequest) {
   try {
     const apiKey = process.env.CREATOMATE_API_KEY;
     if (!apiKey) {
-      throw new Error('CREATOMATE_API_KEY is not set in the environment variables.');
+      throw new Error('CREATOMATE_API_KEY is not set in the environment variables. Please add it to your .env file.');
     }
 
     const body = await request.json();
@@ -17,26 +17,52 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ message: 'Missing required data: scenes and audioDataUri are required.' }, { status: 400 });
     }
     
-    // The total duration is based on the number of scenes.
-    const videoDuration = scenes.length * SCENE_DURATION_SECONDS;
+    const titleCardBackgroundImage = scenes[0].imageDataUri;
 
-    // Construct the source for the Creatomate API
     const source = {
       output_format: 'mp4',
       width: 1080,
       height: 1920,
-      duration: videoDuration,
       elements: [
-        // Full audio track for the voice-over
         {
           type: 'audio',
           source: audioDataUri,
         },
-        // Each scene is an image with a Ken Burns effect
+        {
+            type: 'composition',
+            time: 0,
+            duration: SCENE_DURATION_SECONDS,
+            elements: [
+                {
+                    type: 'image',
+                    source: titleCardBackgroundImage,
+                    animations: [{ type: 'blur', blur: '10px' }],
+                },
+                {
+                    type: 'rectangle',
+                    width: '100%',
+                    height: '100%',
+                    fill_color: 'rgba(0,0,0,0.5)',
+                },
+                {
+                    type: 'text',
+                    text: storyTitle,
+                    font_family: 'Poppins',
+                    font_weight: '700',
+                    y: '50%',
+                    width: '90%',
+                    x: '50%',
+                    height: '80%',
+                    x_alignment: '50%',
+                    y_alignment: '50%',
+                    fill_color: '#ffffff',
+                },
+            ]
+        },
         ...scenes.map((scene, index) => ({
           type: 'image',
           track: 1,
-          time: index * SCENE_DURATION_SECONDS,
+          time: (index + 1) * SCENE_DURATION_SECONDS,
           duration: SCENE_DURATION_SECONDS,
           source: scene.imageDataUri,
           animations: [
@@ -48,7 +74,6 @@ export async function POST(request: NextRequest) {
             },
           ],
         })),
-        // Subtitles for each scene
         ...scenes.flatMap((scene, index) => {
             const dialogueText = scene.dialogueAndNarratorLines.map(line => line.line).join(' ');
             if (!dialogueText) return [];
@@ -56,7 +81,7 @@ export async function POST(request: NextRequest) {
             return [{
                 type: 'text',
                 track: 2,
-                time: index * SCENE_DURATION_SECONDS,
+                time: (index + 1) * SCENE_DURATION_SECONDS,
                 duration: SCENE_DURATION_SECONDS,
                 x: '50%',
                 y: '85%',
@@ -83,7 +108,6 @@ export async function POST(request: NextRequest) {
       ],
     };
 
-    // Make the API request to Creatomate
     const response = await fetch('https://api.creatomate.com/v1/renders', {
         method: 'POST',
         headers: {
