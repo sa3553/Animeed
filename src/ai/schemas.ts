@@ -71,13 +71,25 @@ export const GenerateSceneImageOutputSchema = z.object({
 });
 export type GenerateSceneImageOutput = z.infer<typeof GenerateSceneImageOutputSchema>;
 
-// From: generate-video-flow.ts
-export type GenerateVideoInput = GenerateEducationalScriptInput;
-export const GenerateVideoOutputSchema = z.object({
-    renderId: z.string().describe('The ID of the video rendering job.'),
-    message: z.string().describe('A message indicating the process has started.'),
+// From: generate-story-assets-flow.ts
+export type GenerateStoryAssetsInput = GenerateEducationalScriptInput;
+export const GenerateStoryAssetsOutputSchema = z.object({
+  script: GenerateEducationalScriptOutputSchema,
+  scenesWithImages: z.array(
+    SceneSchema.extend({
+      imageDataUri: z
+        .string()
+        .describe('The generated image data URI for this scene.'),
+    })
+  ),
+  audioDataUri: z.string().nullable(),
+  useSubtitles: z.boolean(),
+  message: z.string().describe('A message indicating the process has completed.'),
 });
-export type GenerateVideoOutput = z.infer<typeof GenerateVideoOutputSchema>;
+export type GenerateStoryAssetsOutput = z.infer<
+  typeof GenerateStoryAssetsOutputSchema
+>;
+
 
 // From: generate-voice-over-flow.ts
 export const GenerateVoiceOverInputSchema = z.object({

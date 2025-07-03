@@ -1,7 +1,7 @@
 
 "use client";
 
-import { useState, useRef, useCallback, useEffect } from 'react';
+import { useState, useRef } from 'react';
 import Image from 'next/image';
 import { useForm, type SubmitHandler } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -13,10 +13,12 @@ import { Textarea } from '@/components/ui/textarea';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { useToast } from '@/hooks/use-toast';
-import { generateVideo } from '@/ai/flows/generate-video-flow';
+import { generateStoryAssets } from '@/ai/flows/generate-story-assets-flow';
+import type { GenerateStoryAssetsOutput } from '@/ai/schemas';
 import { extractTextFromImage } from '@/ai/flows/extract-text-from-image-flow';
-import { Loader2, PencilLine, Video, Upload, Camera, FileUp, XCircle, Film } from 'lucide-react';
+import { Loader2, PencilLine, Video, Upload, Camera, FileUp, XCircle } from 'lucide-react';
 import { CameraSnapshotDialog } from '@/components/animed/camera-snapshot-dialog';
+import { StoryPlayer } from '@/components/animed/story-player';
 import { Input } from '../ui/input';
 
 const storyStyles = ["Pushpa", "Baahubali", "Sci-fi", "Anime", "Mythological"] as const;
@@ -71,8 +73,7 @@ interface ScriptGenerationFormProps {
 export function ScriptGenerationForm({ selectedLanguage }: ScriptGenerationFormProps) {
   const [isLoading, setIsLoading] = useState(false);
   const [loadingMessage, setLoadingMessage] = useState('');
-  const [mp4VideoUrl, setMp4VideoUrl] = useState<string | null>(null);
-  const [renderId, setRenderId] = useState<string | null>(null);
+  const [storyAssets, setStoryAssets] = useState<GenerateStoryAssetsOutput | null>(null);
   
   const [uploadedImage, setUploadedImage] = useState<string | null>(null);
   const [uploadedPdf, setUploadedPdf] = useState<File | null>(null);
@@ -97,51 +98,6 @@ export function ScriptGenerationForm({ selectedLanguage }: ScriptGenerationFormP
   });
 
   const watchInputType = form.watch('inputType');
-
-  // Polling effect for video status
-  useEffect(() => {
-    if (!renderId) return;
-
-    const interval = setInterval(async () => {
-        try {
-            const response = await fetch(`/api/get-video-status/${renderId}`);
-            if (!response.ok) {
-                const errorData = await response.json().catch(() => null);
-                throw new Error(errorData?.message || 'Failed to fetch video status');
-            }
-            const data = await response.json();
-            
-            setLoadingMessage(`Rendering video... (Status: ${data.status})`);
-
-            if (data.status === 'succeeded') {
-                setMp4VideoUrl(data.url);
-                setRenderId(null); // Stop polling
-                setIsLoading(false);
-                setLoadingMessage('');
-                toast({
-                    title: "Your Video is Ready!",
-                    description: "The video has been successfully rendered.",
-                });
-                clearInterval(interval);
-            } else if (data.status === 'failed') {
-                throw new Error(data.error_message || 'Video rendering failed.');
-            }
-        } catch (error) {
-            console.error("Polling error:", error);
-            toast({
-                title: "Rendering Error",
-                description: (error as Error).message,
-                variant: "destructive",
-            });
-            setRenderId(null);
-            setIsLoading(false);
-            setLoadingMessage('');
-            clearInterval(interval);
-        }
-    }, 5000); // Poll every 5 seconds
-
-    return () => clearInterval(interval);
-  }, [renderId, toast]);
 
   const handleImageUpload = (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
@@ -236,14 +192,12 @@ export function ScriptGenerationForm({ selectedLanguage }: ScriptGenerationFormP
   };
 
   const onSubmit: SubmitHandler<FormValues> = async (data) => {
-    setMp4VideoUrl(null);
-    setRenderId(null);
+    setStoryAssets(null);
     setIsLoading(true);
-    setLoadingMessage('Generating video, this may take a few minutes...');
+    setLoadingMessage('Generating story assets...');
 
     try {
-      // Call the single, orchestrating flow
-      const result = await generateVideo({
+      const result = await generateStoryAssets({
         promptText: data.inputType === 'Question' ? data.promptText : undefined,
         userProvidedScript: data.inputType === 'Script' ? data.userProvidedScript : undefined,
         userProvidedAnswerText: data.inputType === 'Answer' ? data.userProvidedAnswerText : undefined,
@@ -253,20 +207,21 @@ export function ScriptGenerationForm({ selectedLanguage }: ScriptGenerationFormP
         languageCode: selectedLanguage,
       });
 
-      if (!result || !result.renderId) {
-        throw new Error('Failed to start video rendering process.');
+      if (!result) {
+        throw new Error('Failed to generate story assets.');
       }
-
-      setRenderId(result.renderId); // This will trigger the polling useEffect
-      toast({ title: "Video Generation Initiated", description: result.message });
+      
+      setStoryAssets(result);
+      toast({ title: "Story Ready!", description: result.message });
 
     } catch (error) {
-      console.error("Error during video generation pipeline:", error);
+      console.error("Error during story generation pipeline:", error);
       toast({
         title: "Generation Error",
         description: (error as Error).message || "An error occurred during the generation process.",
         variant: "destructive",
       });
+    } finally {
       setIsLoading(false);
       setLoadingMessage('');
     }
@@ -469,7 +424,7 @@ export function ScriptGenerationForm({ selectedLanguage }: ScriptGenerationFormP
             <CardFooter>
               <Button type="submit" disabled={isLoading || isExtractingText} size="lg" className="w-full text-lg">
                   {isLoading ? <Loader2 className="mr-2 h-5 w-5 animate-spin" /> : <Video className="mr-2 h-5 w-5" />}
-                  {isLoading ? loadingMessage : 'Generate Your Video'}
+                  {isLoading ? loadingMessage : 'Generate Your Story'}
               </Button>
             </CardFooter>
           </form>
@@ -478,24 +433,13 @@ export function ScriptGenerationForm({ selectedLanguage }: ScriptGenerationFormP
       
       <CameraSnapshotDialog open={isCameraDialogOpen} onOpenChange={setIsCameraDialogOpen} onSnapshot={handleSnapshot} />
       
-      {mp4VideoUrl && !isLoading && (
-        <Card className="mt-8 shadow-lg">
-            <CardHeader>
-                <div className="flex items-center gap-3">
-                    <Film className="h-8 w-8 text-primary" />
-                    <CardTitle className="text-3xl">Your AnimEd Video is Ready!</CardTitle>
-                </div>
-                <CardDescription>Enjoy your generated video. You can download it using the player controls.</CardDescription>
-            </CardHeader>
-            <CardContent>
-                <div className="p-4 border rounded-md bg-card shadow-md">
-                    <video controls src={mp4VideoUrl} className="w-full rounded-md aspect-video" playsInline>
-                        Your browser does not support the video tag.
-                        <a href={mp4VideoUrl} download target="_blank" rel="noopener noreferrer">Download Video</a>
-                    </video>
-                </div>
-            </CardContent>
-        </Card>
+      {storyAssets && !isLoading && (
+        <StoryPlayer
+          storyTitle={storyAssets.script.storyTitle}
+          scenes={storyAssets.scenesWithImages}
+          audioDataUri={storyAssets.audioDataUri}
+          useSubtitles={storyAssets.useSubtitles}
+        />
       )}
     </>
   );
