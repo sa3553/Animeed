@@ -87,6 +87,12 @@ You MUST adopt a special scripting style. Instead of long scenes, break the expl
     3. "A vibrant 3D render of 'A = π' on a futuristic background."
 {{/if}}
 
+**CRITICAL INSTRUCTION FOR LANGUAGE STYLE:**
+- For the language '{{{languageCode}}}', you MUST use a conversational, daily-use style.
+- Do NOT use formal or "bookish" language.
+- It is natural and expected to mix in common English words and phrases, just as people do in everyday conversation (e.g., "Tenglish" for Telugu, "Hinglish" for Hindi). For example, instead of a pure Telugu sentence, you might generate "Manam ippudu 'force' gurinchi aalochiddaam," which means "Let's now think about 'force'."
+- This mixed-language, conversational style is essential for making the content relatable and easy to understand for a modern audience.
+
 Language Instructions:
 - All textual content of the script (storyTitle, scene titles, settingDescriptions, character actionOrExpression, dialogue lines) MUST be generated in the language specified by 'Desired Language for Script Text: {{{languageCode}}}'.
 - HOWEVER, the 'imagePrompt' for EACH scene MUST be generated in ENGLISH. This is critical for optimal image generation. The prompt should reflect the {{{style}}} and can include requests for 3D styles (e.g., "3D render of...", "claymation style...", "isometric diagram of...").
