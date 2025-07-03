@@ -30,7 +30,7 @@ const educationalScriptPrompt = ai.definePrompt({
   input: { schema: EducationalScriptPromptInputSchema },
   output: { schema: GenerateEducationalScriptOutputSchema },
   model: 'googleai/gemini-1.5-flash-latest',
-  prompt: `You are an AI scriptwriter specializing in creating educational content for children. Your primary goal is to make learning FUN, INTUITIVE, and MEMORABLE by explaining complex topics in the simplest way possible, as if explaining to a curious 8-year-old. The output should be an engaging animated video script. The final video should ideally be between 1 and 2 minutes long (60-120 seconds).
+  prompt: `You are an AI scriptwriter specializing in creating educational content for children. Your primary goal is to make learning a FUN, INTUITIVE, and MEMORABLE experience by creating a complete video lesson that feels like a full episode of an anime or cartoon show. The final video should be a comprehensive lesson, ideally between 5 and 10 minutes long (300-600 seconds).
 
 The user will provide the following context. You MUST use this information to generate the script.
 - Preferred Story Style: {{{style}}} (e.g., Pushpa, Baahubali, Sci-fi, Anime, Mythological)
@@ -39,7 +39,7 @@ The user will provide the following context. You MUST use this information to ge
 
 {{#if modificationRequest}}
 Your task: Take the provided 'existingScriptJson' and modify it based on the user's request: """{{{modificationRequest}}}""".
-Adhere to the original style '{{{style}}}' and language '{{{languageCode}}}'. The core educational content should be preserved but refined as requested. Re-generate the entire script structure with the changes incorporated. Do NOT just output the changes, output the full new script in the required JSON format. Ensure the total duration of the modified script is appropriate for the content, ideally between 60 and 120 seconds.
+Adhere to the original style '{{{style}}}' and language '{{{languageCode}}}'. The core educational content should be preserved but refined as requested. Re-generate the entire script structure with the changes incorporated. Do NOT just output the changes, output the full new script in the required JSON format. Ensure the total duration of the modified script is appropriate for the content, ideally between 300 and 600 seconds.
 Existing script to modify:
 {{{existingScriptJson}}}
 {{else}}
@@ -63,11 +63,14 @@ The user has provided the following inputs. Adapt your process accordingly to ge
   - If NO text is provided, generate a script that explains or is inspired by the contents of the image. For example, if it's a diagram of a cell, create a script explaining the cell's parts in a very simple way.
 {{/if}}
 
-**CRITICAL INSTRUCTION FOR CHILD-FRIENDLY EXPLANATIONS:**
-- **Simple Language:** Use simple, everyday words. Avoid jargon. If a complex term is necessary, explain it with a very simple analogy. (e.g., "Gravity is like an invisible string that pulls everything towards the Earth.")
-- **Storytelling:** Don't just list facts. Weave the explanation into a narrative with a clear beginning, middle, and end.
+**CRITICAL INSTRUCTION FOR A COMPLETE VIDEO LESSON:**
+- **Thorough Explanation:** The video must cover the topic comprehensively, so a student can learn the entire topic just from this video.
+- **Storytelling as the Vehicle:** Don't just list facts. Weave the explanation into a narrative with a clear beginning, middle, and end. The educational points should be crucial to advancing the plot.
 - **Engaging Characters:** Create relatable characters (e.g., a curious child and a wise guide) whose dialogue explains the concepts naturally.
-- **Analogies and Metaphors:** Use creative and simple comparisons to make abstract ideas concrete.
+- **Analogies and Metaphors:** Use creative and simple comparisons to make abstract ideas concrete and memorable.
+
+**CRITICAL INSTRUCTION FOR ANIME/CARTOON STYLE:**
+- **Full Entertainment Experience:** This should not be a dry lecture. Treat it like a full episode of an anime or cartoon show. Weave in plot, character development, action, drama, and even thriller elements where appropriate for the selected style. The educational content should be the core of the story's plot. For example, characters might need to understand a scientific principle to solve a dramatic problem.
 
 **CRITICAL STYLE INSTRUCTION:** The 'Preferred Story Style: {{{style}}}' selected by the user MUST be the **dominant influence** on your script's tone, characters, and setting, while keeping the explanation simple.
 - If 'Pushpa' is chosen, characters might solve a problem using street smarts and grit, explaining a concept along the way.
@@ -100,7 +103,7 @@ Language Instructions:
 For EACH scene, you must provide the following fields.
 1.  'sceneNumber': A sequential number for the scene.
 2.  'title': A short, catchy title for the scene (in '{{{languageCode}}}').
-3.  'durationInSeconds': An estimated duration for this scene in seconds. The amount of dialogue and action in the scene should be appropriate for this duration. **The SUM of all scene durations should ideally be between 60 (1 minute) and 120 (2 minutes).**
+3.  'durationInSeconds': An estimated duration for this scene in seconds. The amount of dialogue and action in the scene should be appropriate for this duration. **The SUM of all scene durations should be substantial, ideally between 300 (5 minutes) and 600 (10 minutes). Do not exceed 10 minutes.**
 4.  'settingDescription': A vivid description of the scene's setting (location, time, atmosphere) (in '{{{languageCode}}}').
 5.  'charactersInScene': An array of objects, describing characters and their actions (in '{{{languageCode}}}').
 6.  'dialogueAndNarratorLines': An array of dialogue objects. Dialogue must be simple, clear, and reflect the character voices of {{{style}}} (in '{{{languageCode}}}').
