@@ -18,15 +18,18 @@ export async function POST(request: NextRequest) {
     }
     
     const titleCardBackgroundImage = scenes[0].imageDataUri;
+    const totalDuration = (scenes.length + 1) * SCENE_DURATION_SECONDS;
 
     const source = {
       output_format: 'mp4',
       width: 1080,
       height: 1920,
+      duration: totalDuration,
       elements: [
         {
           type: 'audio',
           source: audioDataUri,
+          duration: totalDuration,
         },
         {
             type: 'composition',
