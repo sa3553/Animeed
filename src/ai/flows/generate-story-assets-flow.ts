@@ -6,7 +6,6 @@
  */
 
 import {ai} from '@/ai/genkit';
-
 import {generateEducationalScript} from './generate-educational-script';
 import {generateSceneImage} from './generate-scene-image-flow';
 import {generateVoiceOver} from './generate-voice-over-flow';
@@ -39,7 +38,7 @@ const generateStoryAssetsFlow = ai.defineFlow(
       }
 
       // Step 2 & 3: Generate Images and Audio in Parallel
-      console.log(`Generating ${scriptResult.scenes.length} scene images and voice-over in parallel...`);
+      console.log(`Generating ${scriptResult.scenes.length} scene images and voice-over...`);
       
       const imagePromises = scriptResult.scenes.map(async (scene) => {
         try {
@@ -49,7 +48,8 @@ const generateStoryAssetsFlow = ai.defineFlow(
         } catch (e) {
           const errorMessage = e instanceof Error ? e.message : JSON.stringify(e);
           console.error(`Failed to generate image for scene ${scene.sceneNumber}. Error: ${errorMessage}`);
-          return { ...scene, imageDataUri: 'https://placehold.co/1080x1920.png' }; // Fallback
+          // Provide a fallback placeholder image on failure
+          return { ...scene, imageDataUri: 'https://placehold.co/1080x1920.png' }; 
         }
       });
 
@@ -61,31 +61,17 @@ const generateStoryAssetsFlow = ai.defineFlow(
           })
         : Promise.resolve(null);
       
-      const scenesWithImageUris = await Promise.all(imagePromises);
-      
-      let audioDataUri: string | null = null;
-      let useSubtitles = false;
-      let message = 'Story assets generated successfully.';
-
-      try {
-        const voiceOverResult = await voiceOverPromise;
-        if(voiceOverResult) {
-            audioDataUri = voiceOverResult.audioDataUri;
-        }
-      } catch (error) {
-        console.warn('Voice-over generation failed. Falling back to subtitles.', error);
-        useSubtitles = true;
-        message = 'Voice-over failed, but you can still view the story with subtitles.';
-      }
+      const [scenesWithImageUris, voiceOverResult] = await Promise.all([
+        Promise.all(imagePromises),
+        voiceOverPromise,
+      ]);
 
       // Step 4: Return all generated assets
       console.log('Returning all generated assets to the client.');
       return {
         script: scriptResult,
         scenesWithImages: scenesWithImageUris,
-        audioDataUri: audioDataUri,
-        useSubtitles: useSubtitles,
-        message: message,
+        audioDataUri: voiceOverResult ? voiceOverResult.audioDataUri : null,
       };
 
     } catch (error) {

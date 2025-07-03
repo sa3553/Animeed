@@ -11,6 +11,11 @@
   }
 }
 
+.animate-kenburns-zoom-in {
+  animation: kenburns-zoom-in 7s ease-out forwards;
+}
+
+
 @layer base {
   :root {
     --background: 240 67% 93%; /* Light Lavender */

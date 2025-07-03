@@ -1,7 +1,7 @@
 
 "use client";
 
-import { useState, useRef } from 'react';
+import { useState, useRef, useEffect } from 'react';
 import Image from 'next/image';
 import { useForm, type SubmitHandler } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -16,7 +16,7 @@ import { useToast } from '@/hooks/use-toast';
 import { generateStoryAssets } from '@/ai/flows/generate-story-assets-flow';
 import type { GenerateStoryAssetsOutput } from '@/ai/schemas';
 import { extractTextFromImage } from '@/ai/flows/extract-text-from-image-flow';
-import { Loader2, PencilLine, Video, Upload, Camera, FileUp, XCircle } from 'lucide-react';
+import { Loader2, PencilLine, PlayCircle, Upload, Camera, FileUp, XCircle } from 'lucide-react';
 import { CameraSnapshotDialog } from '@/components/animed/camera-snapshot-dialog';
 import { StoryPlayer } from '@/components/animed/story-player';
 import { Input } from '../ui/input';
@@ -197,33 +197,29 @@ export function ScriptGenerationForm({ selectedLanguage }: ScriptGenerationFormP
     setLoadingMessage('Generating story assets...');
 
     try {
-      const result = await generateStoryAssets({
-        promptText: data.inputType === 'Question' ? data.promptText : undefined,
-        userProvidedScript: data.inputType === 'Script' ? data.userProvidedScript : undefined,
-        userProvidedAnswerText: data.inputType === 'Answer' ? data.userProvidedAnswerText : undefined,
-        imageDataUri: uploadedImage || undefined,
-        style: data.style,
-        animationStyle: data.animationStyle,
-        languageCode: selectedLanguage,
-      });
+        const result = await generateStoryAssets({
+            promptText: data.inputType === 'Question' ? data.promptText : undefined,
+            userProvidedScript: data.inputType === 'Script' ? data.userProvidedScript : undefined,
+            userProvidedAnswerText: data.inputType === 'Answer' ? data.userProvidedAnswerText : undefined,
+            imageDataUri: uploadedImage || undefined,
+            style: data.style,
+            animationStyle: data.animationStyle,
+            languageCode: selectedLanguage,
+        });
 
-      if (!result) {
-        throw new Error('Failed to generate story assets.');
-      }
-      
-      setStoryAssets(result);
-      toast({ title: "Story Ready!", description: result.message });
+        if (!result) {
+            throw new Error('Failed to generate story assets.');
+        }
+
+        toast({ title: "Story Ready!", description: "Your story is ready to be played." });
+        setStoryAssets(result);
 
     } catch (error) {
-      console.error("Error during story generation pipeline:", error);
-      toast({
-        title: "Generation Error",
-        description: (error as Error).message || "An error occurred during the generation process.",
-        variant: "destructive",
-      });
+        console.error("Error during story generation pipeline:", error);
+        toast({ title: "Generation Error", description: (error as Error).message || "An error occurred during asset generation.", variant: "destructive" });
     } finally {
-      setIsLoading(false);
-      setLoadingMessage('');
+        setIsLoading(false);
+        setLoadingMessage('');
     }
   };
 
@@ -235,7 +231,7 @@ export function ScriptGenerationForm({ selectedLanguage }: ScriptGenerationFormP
             <PencilLine className="h-8 w-8 text-primary" />
             <CardTitle className="text-3xl">Create Your Story</CardTitle>
           </div>
-          <CardDescription>Provide your content, select a style, and get a finished video.</CardDescription>
+          <CardDescription>Provide your content, select a style, and watch your story come to life.</CardDescription>
         </CardHeader>
         <Form {...form}>
           <form onSubmit={form.handleSubmit(onSubmit)}>
@@ -325,16 +321,16 @@ export function ScriptGenerationForm({ selectedLanguage }: ScriptGenerationFormP
               <div className="space-y-2">
                 <FormLabel className="text-lg">Add Visual Context (Optional)</FormLabel>
                 <div className="flex flex-wrap items-center gap-2">
-                    <Button type="button" variant="outline" onClick={() => imageInputRef.current?.click()} disabled={isExtractingText}>
+                    <Button type="button" variant="outline" onClick={() => imageInputRef.current?.click()} disabled={isExtractingText || isLoading}>
                         <Upload className="mr-2 h-4 w-4" /> Upload Image
                     </Button>
                     <input type="file" ref={imageInputRef} accept="image/*" className="hidden" onChange={handleImageUpload} />
                     
-                    <Button type="button" variant="outline" onClick={() => setIsCameraDialogOpen(true)} disabled={isExtractingText}>
+                    <Button type="button" variant="outline" onClick={() => setIsCameraDialogOpen(true)} disabled={isExtractingText || isLoading}>
                         <Camera className="mr-2 h-4 w-4" /> Take Photo
                     </Button>
 
-                    <Button type="button" variant="outline" onClick={() => pdfInputRef.current?.click()} disabled={isExtractingText}>
+                    <Button type="button" variant="outline" onClick={() => pdfInputRef.current?.click()} disabled={isExtractingText || isLoading}>
                         <FileUp className="mr-2 h-4 w-4" /> Upload PDF
                     </Button>
                     <input type="file" ref={pdfInputRef} accept=".pdf" className="hidden" onChange={handlePdfUpload} />
@@ -366,7 +362,7 @@ export function ScriptGenerationForm({ selectedLanguage }: ScriptGenerationFormP
                           size="icon" 
                           className="absolute -top-3 -right-3 h-7 w-7 rounded-full bg-background"
                           onClick={() => { setUploadedImage(null); setUploadedPdf(null); }}
-                          disabled={isExtractingText}
+                          disabled={isExtractingText || isLoading}
                           >
                           <XCircle className="h-6 w-6 text-destructive" />
                       </Button>
@@ -381,7 +377,7 @@ export function ScriptGenerationForm({ selectedLanguage }: ScriptGenerationFormP
                       render={({ field }) => (
                       <FormItem>
                           <FormLabel className="text-lg">Story Style</FormLabel>
-                          <Select onValueChange={field.onChange} defaultValue={field.value}>
+                          <Select onValueChange={field.onChange} defaultValue={field.value} disabled={isLoading}>
                           <FormControl>
                               <SelectTrigger className="text-base">
                               <SelectValue placeholder="Select a story style" />
@@ -403,7 +399,7 @@ export function ScriptGenerationForm({ selectedLanguage }: ScriptGenerationFormP
                       render={({ field }) => (
                       <FormItem>
                           <FormLabel className="text-lg">Animation Style</FormLabel>
-                          <Select onValueChange={field.onChange} defaultValue={field.value}>
+                          <Select onValueChange={field.onChange} defaultValue={field.value} disabled={isLoading}>
                           <FormControl>
                               <SelectTrigger className="text-base">
                               <SelectValue placeholder="Select an animation style" />
@@ -423,7 +419,7 @@ export function ScriptGenerationForm({ selectedLanguage }: ScriptGenerationFormP
             </CardContent>
             <CardFooter>
               <Button type="submit" disabled={isLoading || isExtractingText} size="lg" className="w-full text-lg">
-                  {isLoading ? <Loader2 className="mr-2 h-5 w-5 animate-spin" /> : <Video className="mr-2 h-5 w-5" />}
+                  {isLoading ? <Loader2 className="mr-2 h-5 w-5 animate-spin" /> : <PlayCircle className="mr-2 h-5 w-5" />}
                   {isLoading ? loadingMessage : 'Generate Your Story'}
               </Button>
             </CardFooter>
@@ -432,13 +428,11 @@ export function ScriptGenerationForm({ selectedLanguage }: ScriptGenerationFormP
       </Card>
       
       <CameraSnapshotDialog open={isCameraDialogOpen} onOpenChange={setIsCameraDialogOpen} onSnapshot={handleSnapshot} />
-      
+
       {storyAssets && !isLoading && (
         <StoryPlayer
-          storyTitle={storyAssets.script.storyTitle}
-          scenes={storyAssets.scenesWithImages}
-          audioDataUri={storyAssets.audioDataUri}
-          useSubtitles={storyAssets.useSubtitles}
+          key={JSON.stringify(storyAssets)} // Re-mount component when assets change
+          assets={storyAssets}
         />
       )}
     </>

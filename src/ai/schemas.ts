@@ -82,9 +82,10 @@ export const GenerateStoryAssetsOutputSchema = z.object({
         .describe('The generated image data URI for this scene.'),
     })
   ),
-  audioDataUri: z.string().nullable(),
-  useSubtitles: z.boolean(),
-  message: z.string().describe('A message indicating the process has completed.'),
+  audioDataUri: z
+    .string()
+    .nullable()
+    .describe('The generated voice-over audio as a data URI.'),
 });
 export type GenerateStoryAssetsOutput = z.infer<
   typeof GenerateStoryAssetsOutputSchema
