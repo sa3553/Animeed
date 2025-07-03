@@ -1,3 +1,4 @@
+
 "use client";
 
 import { useState, useEffect, useRef } from 'react';
@@ -127,8 +128,7 @@ export function StoryPlayer({ storyAssets }: StoryPlayerProps) {
                 key={scene.sceneNumber}
                 src={scene.imageDataUri}
                 alt={scene.title}
-                layout="fill"
-                objectFit="cover"
+                fill
                 className={`absolute inset-0 transition-opacity duration-1000 ease-in-out ${isActive ? 'opacity-100' : 'opacity-0'}`}
                 style={{
                   transform: isActive && isPlaying ? 'scale(1.1)' : 'scale(1)',

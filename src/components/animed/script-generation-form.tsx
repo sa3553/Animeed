@@ -20,6 +20,7 @@ import { Loader2, PencilLine, Video, Upload, Camera, FileUp, XCircle } from 'luc
 import { CameraSnapshotDialog } from '@/components/animed/camera-snapshot-dialog';
 import { Input } from '../ui/input';
 import { StoryPlayer } from './story-player';
+import { AssetDownloader } from './asset-downloader';
 
 const storyStyles = ["Pushpa", "Baahubali", "Sci-fi", "Anime", "Mythological"] as const;
 const animationStyles = ["Standard", "Dynamic Reveal"] as const;
@@ -356,7 +357,7 @@ export function ScriptGenerationForm({ selectedLanguage }: ScriptGenerationFormP
                           <FormControl>
                               <SelectTrigger className="text-base">
                               <SelectValue placeholder="Select an animation style" />
-                              </SelectTrigger>
+                              </Trigger>
                           </FormControl>
                           <SelectContent>
                               {animationStyles.map((style) => (
@@ -394,7 +395,10 @@ export function ScriptGenerationForm({ selectedLanguage }: ScriptGenerationFormP
       )}
 
       {storyAssets && (
-        <StoryPlayer storyAssets={storyAssets} />
+        <>
+            <StoryPlayer storyAssets={storyAssets} />
+            <AssetDownloader storyAssets={storyAssets} />
+        </>
       )}
     </>
   );
