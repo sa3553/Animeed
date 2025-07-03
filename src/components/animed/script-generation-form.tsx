@@ -1,7 +1,7 @@
 
 "use client";
 
-import { useState, useRef } from 'react';
+import { useState, useRef, useEffect } from 'react';
 import Image from 'next/image';
 import { useForm, type SubmitHandler } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -16,11 +16,12 @@ import { useToast } from '@/hooks/use-toast';
 import { generateStoryAssets } from '@/ai/flows/generate-story-assets-flow';
 import type { GenerateStoryAssetsOutput } from '@/ai/schemas';
 import { extractTextFromImage } from '@/ai/flows/extract-text-from-image-flow';
-import { Loader2, PencilLine, Video, Upload, Camera, FileUp, XCircle } from 'lucide-react';
+import { Loader2, PencilLine, Video, Upload, Camera, FileUp, XCircle, Film, AlertTriangle } from 'lucide-react';
 import { CameraSnapshotDialog } from '@/components/animed/camera-snapshot-dialog';
 import { Input } from '../ui/input';
-import { StoryPlayer } from './story-player';
-import { AssetDownloader } from './asset-downloader';
+import { VideoPlayer } from './video-player';
+import { Alert, AlertDescription, AlertTitle } from '../ui/alert';
+
 
 const storyStyles = ["Pushpa", "Baahubali", "Sci-fi", "Anime", "Mythological"] as const;
 const animationStyles = ["Standard", "Dynamic Reveal"] as const;
@@ -74,7 +75,11 @@ interface ScriptGenerationFormProps {
 export function ScriptGenerationForm({ selectedLanguage }: ScriptGenerationFormProps) {
   const [isLoading, setIsLoading] = useState(false);
   const [loadingMessage, setLoadingMessage] = useState('');
-  const [storyAssets, setStoryAssets] = useState<GenerateStoryAssetsOutput | null>(null);
+  
+  const [renderId, setRenderId] = useState<string | null>(null);
+  const [renderStatus, setRenderStatus] = useState<string | null>(null);
+  const [videoUrl, setVideoUrl] = useState<string | null>(null);
+  const [firstSceneImage, setFirstSceneImage] = useState<string | null>(null);
   
   const [uploadedImage, setUploadedImage] = useState<string | null>(null);
   const [isCameraDialogOpen, setIsCameraDialogOpen] = useState(false);
@@ -82,6 +87,7 @@ export function ScriptGenerationForm({ selectedLanguage }: ScriptGenerationFormP
 
   const imageInputRef = useRef<HTMLInputElement>(null);
   const pdfInputRef = useRef<HTMLInputElement>(null);
+  const pollingIntervalRef = useRef<NodeJS.Timeout>();
 
   const { toast } = useToast();
 
@@ -96,6 +102,56 @@ export function ScriptGenerationForm({ selectedLanguage }: ScriptGenerationFormP
       animationStyle: 'Standard',
     },
   });
+
+  const clearPolling = () => {
+    if (pollingIntervalRef.current) {
+      clearInterval(pollingIntervalRef.current);
+    }
+  };
+
+  useEffect(() => {
+    return () => clearPolling();
+  }, []);
+
+  useEffect(() => {
+    if (renderId) {
+      const pollStatus = async () => {
+        try {
+          const response = await fetch(`/api/get-video-status/${renderId}`);
+          if (!response.ok) {
+            throw new Error('Failed to get video status.');
+          }
+          const data = await response.json();
+          setRenderStatus(data.status);
+
+          if (data.status === 'succeeded') {
+            setVideoUrl(data.url);
+            setLoadingMessage('Video ready!');
+            toast({ title: "Video Ready!", description: "Your video has been successfully rendered." });
+            clearPolling();
+          } else if (data.status === 'failed') {
+            console.error('Video rendering failed:', data.error_message);
+            toast({
+              title: "Video Rendering Failed",
+              description: data.error_message || "An unknown error occurred during rendering.",
+              variant: "destructive",
+            });
+            clearPolling();
+            setIsLoading(false);
+          }
+        } catch (error) {
+          console.error('Polling error:', error);
+          toast({ title: "Polling Error", description: (error as Error).message, variant: "destructive" });
+          clearPolling();
+          setIsLoading(false);
+        }
+      };
+
+      pollingIntervalRef.current = setInterval(pollStatus, 5000); // Poll every 5 seconds
+      pollStatus(); // Initial check
+    }
+  }, [renderId, toast]);
+
 
   const watchInputType = form.watch('inputType');
 
@@ -153,10 +209,14 @@ export function ScriptGenerationForm({ selectedLanguage }: ScriptGenerationFormP
 
   const onSubmit: SubmitHandler<FormValues> = async (data) => {
     setIsLoading(true);
-    setStoryAssets(null);
-    setLoadingMessage('Generating story assets...');
+    setRenderId(null);
+    setVideoUrl(null);
+    setRenderStatus(null);
+    setFirstSceneImage(null);
+
     try {
-        const result = await generateStoryAssets({
+        setLoadingMessage('Step 1/2: Generating story assets...');
+        const assets: GenerateStoryAssetsOutput = await generateStoryAssets({
             promptText: data.inputType === 'Question' ? data.promptText : undefined,
             userProvidedScript: data.inputType === 'Script' ? data.userProvidedScript : undefined,
             userProvidedAnswerText: data.inputType === 'Answer' ? data.userProvidedAnswerText : undefined,
@@ -166,18 +226,36 @@ export function ScriptGenerationForm({ selectedLanguage }: ScriptGenerationFormP
             languageCode: selectedLanguage,
         });
 
-        if (!result || !result.scenesWithImages || result.scenesWithImages.length === 0) {
+        if (!assets || !assets.scenesWithImages || assets.scenesWithImages.length === 0) {
             throw new Error('Failed to generate story assets or script was empty.');
         }
+
+        setFirstSceneImage(assets.scenesWithImages[0].imageDataUri);
         
-        setStoryAssets(result);
-        toast({ title: "Story Ready!", description: "Your story is ready to be played." });
+        setLoadingMessage('Step 2/2: Starting video render...');
+        const response = await fetch('/api/generate-video', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                scenes: assets.scenesWithImages,
+                audioDataUri: assets.audioDataUri,
+                storyTitle: assets.script.storyTitle
+            })
+        });
+
+        if (!response.ok) {
+            const errorData = await response.json();
+            throw new Error(errorData.message || 'Failed to start video rendering.');
+        }
+
+        const renderData = await response.json();
+        setRenderId(renderData.renderId);
+        setRenderStatus('starting');
+        setLoadingMessage('Video rendering in progress...');
         
     } catch (error) {
         setIsLoading(false);
         toast({ title: "Generation Error", description: (error as Error).message, variant: "destructive" });
-    } finally {
-      setIsLoading(false);
     }
   };
 
@@ -370,11 +448,18 @@ export function ScriptGenerationForm({ selectedLanguage }: ScriptGenerationFormP
                       )}
                   />
                 </div>
+                 <Alert>
+                    <AlertTriangle className="h-4 w-4" />
+                    <AlertTitle>API Key Required</AlertTitle>
+                    <AlertDescription>
+                        This feature requires a Creatomate API key. Please add your key to the <code>.env</code> file as <code>CREATOMATE_API_KEY</code>.
+                    </AlertDescription>
+                </Alert>
             </CardContent>
             <CardFooter>
               <Button type="submit" disabled={isBusy} size="lg" className="w-full text-lg">
-                  {isBusy ? <Loader2 className="mr-2 h-5 w-5 animate-spin" /> : <Video className="mr-2 h-5 w-5" />}
-                  {isLoading ? loadingMessage : 'Generate Your Story'}
+                  {isBusy ? <Loader2 className="mr-2 h-5 w-5 animate-spin" /> : <Film className="mr-2 h-5 w-5" />}
+                  {isLoading ? loadingMessage : 'Generate Your Video'}
               </Button>
             </CardFooter>
           </form>
@@ -383,22 +468,20 @@ export function ScriptGenerationForm({ selectedLanguage }: ScriptGenerationFormP
       
       <CameraSnapshotDialog open={isCameraDialogOpen} onOpenChange={setIsCameraDialogOpen} onSnapshot={handleSnapshot} />
       
-      {isLoading && !storyAssets && (
+      {isLoading && !videoUrl && (
         <Card className="mt-8 shadow-lg">
           <CardContent className="p-6">
             <div className="flex flex-col items-center justify-center space-y-4">
               <Loader2 className="h-12 w-12 animate-spin text-primary" />
               <p className="text-lg font-medium">{loadingMessage}</p>
+              {renderStatus && <p className="text-sm text-muted-foreground">Status: {renderStatus}</p>}
             </div>
           </CardContent>
         </Card>
       )}
 
-      {storyAssets && (
-        <>
-            <StoryPlayer storyAssets={storyAssets} />
-            <AssetDownloader storyAssets={storyAssets} />
-        </>
+      {videoUrl && (
+        <VideoPlayer videoUrl={videoUrl} posterUrl={firstSceneImage} />
       )}
     </>
   );
