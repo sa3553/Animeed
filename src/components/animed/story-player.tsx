@@ -6,7 +6,8 @@ import Image from 'next/image';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { GenerateStoryAssetsOutput } from '@/ai/schemas';
-import { Play, Pause, RotateCcw, Volume2, VolumeX, Film } from 'lucide-react';
+import { Play, Pause, RotateCcw, Volume2, VolumeX, Film, Download } from 'lucide-react';
+import { Separator } from '../ui/separator';
 
 interface StoryPlayerProps {
   assets: GenerateStoryAssetsOutput;
@@ -87,6 +88,30 @@ export function StoryPlayer({ assets }: StoryPlayerProps) {
       }
   }
 
+  const handleDownload = (dataUri: string, filename: string) => {
+    const link = document.createElement('a');
+    link.href = dataUri;
+    link.download = filename;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+  };
+
+  const handleDownloadAllImages = () => {
+    scenesWithImages.forEach((scene) => {
+      // Sanitize title for filename
+      const safeTitle = scene.title.replace(/[^a-z0-9]/gi, '_').toLowerCase();
+      handleDownload(scene.imageDataUri, `scene_${scene.sceneNumber}_${safeTitle}.png`);
+    });
+  };
+
+  const handleDownloadAudio = () => {
+    if (audioDataUri) {
+      const safeTitle = script.storyTitle.replace(/[^a-z0-9]/gi, '_').toLowerCase();
+      handleDownload(audioDataUri, `${safeTitle}_audio.wav`);
+    }
+  };
+
   useEffect(() => {
     // Cleanup on unmount
     return () => clearTimeouts();
@@ -142,6 +167,28 @@ export function StoryPlayer({ assets }: StoryPlayerProps) {
                 {isMuted ? <VolumeX className="w-6 h-6" /> : <Volume2 className="w-6 h-6" />}
             </Button>
         </div>
+
+        <Separator className="my-4" />
+        
+        <div className="space-y-3 text-center">
+            <h3 className="text-xl font-semibold">Animation Assets</h3>
+            <p className="text-sm text-muted-foreground">
+                Download the generated assets to use in an animation tool or video editor.
+            </p>
+            <div className="flex justify-center gap-4">
+                <Button onClick={handleDownloadAllImages}>
+                    <Download className="mr-2 h-4 w-4" />
+                    Download All Images
+                </Button>
+                {audioDataUri && (
+                    <Button onClick={handleDownloadAudio}>
+                        <Download className="mr-2 h-4 w-4" />
+                        Download Audio
+                    </Button>
+                )}
+            </div>
+        </div>
+
         {audioDataUri && <audio ref={audioRef} src={audioDataUri} preload="auto" muted={isMuted} onPlay={()=> setIsPlaying(true)} onPause={()=> setIsPlaying(false)} />}
       </CardContent>
     </Card>
