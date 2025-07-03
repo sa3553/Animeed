@@ -434,8 +434,8 @@ export function ScriptGenerationForm({ selectedLanguage }: ScriptGenerationFormP
                           <Select onValueChange={field.onChange} defaultValue={field.value} disabled={isBusy}>
                           <FormControl>
                               <SelectTrigger className="text-base">
-                              <SelectValue placeholder="Select an animation style" />
-                              </Trigger>
+                                <SelectValue placeholder="Select an animation style" />
+                              </SelectTrigger>
                           </FormControl>
                           <SelectContent>
                               {animationStyles.map((style) => (
