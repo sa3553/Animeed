@@ -1,195 +1,173 @@
-
 "use client";
 
 import { useState, useEffect, useRef } from 'react';
 import Image from 'next/image';
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
+import { type GenerateStoryAssetsOutput, type Scene } from '@/ai/schemas';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
-import { GenerateStoryAssetsOutput } from '@/ai/schemas';
-import { Play, Pause, RotateCcw, Volume2, VolumeX, Film, Download } from 'lucide-react';
-import { Separator } from '../ui/separator';
+import { Play, Pause, Volume2, VolumeX, Download } from 'lucide-react';
+import { Progress } from '../ui/progress';
 
 interface StoryPlayerProps {
-  assets: GenerateStoryAssetsOutput;
+  storyAssets: GenerateStoryAssetsOutput;
 }
 
-export function StoryPlayer({ assets }: StoryPlayerProps) {
-  const { script, scenesWithImages, audioDataUri } = assets;
-  const [currentSceneIndex, setCurrentSceneIndex] = useState(0);
+const formatTime = (timeInSeconds: number) => {
+  const minutes = Math.floor(timeInSeconds / 60);
+  const seconds = Math.floor(timeInSeconds % 60);
+  return `${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`;
+};
+
+export function StoryPlayer({ storyAssets }: StoryPlayerProps) {
   const [isPlaying, setIsPlaying] = useState(false);
   const [isMuted, setIsMuted] = useState(false);
-  const [isFinished, setIsFinished] = useState(false);
-
+  const [currentSceneIndex, setCurrentSceneIndex] = useState(0);
+  const [currentTime, setCurrentTime] = useState(0);
+  
   const audioRef = useRef<HTMLAudioElement>(null);
-  const sceneTimeoutsRef = useRef<NodeJS.Timeout[]>([]);
-  const animationFrameRef = useRef<number>();
+  const progressTimerRef = useRef<NodeJS.Timeout | null>(null);
 
+  const { script, scenesWithImages, audioDataUri } = storyAssets;
+  const totalDuration = script.scenes.reduce((acc, scene) => acc + scene.durationInSeconds, 0);
   const currentScene = scenesWithImages[currentSceneIndex];
 
-  // Function to clear all scheduled scene changes
-  const clearTimeouts = () => {
-    sceneTimeoutsRef.current.forEach(clearTimeout);
-    sceneTimeoutsRef.current = [];
-    if(animationFrameRef.current) cancelAnimationFrame(animationFrameRef.current);
-  };
+  useEffect(() => {
+    return () => {
+      if (progressTimerRef.current) clearInterval(progressTimerRef.current);
+    };
+  }, []);
 
-  const scheduleSceneChanges = () => {
-    clearTimeouts();
-    let cumulativeTime = 0;
-    scenesWithImages.forEach((scene, index) => {
-      if (index > 0) { // Don't schedule the first scene
-        const timeout = setTimeout(() => {
-          setCurrentSceneIndex(index);
-        }, cumulativeTime * 1000);
-        sceneTimeoutsRef.current.push(timeout);
-      }
-      cumulativeTime += scene.durationInSeconds;
-    });
-    // Add a final timeout to mark the story as finished
-    const finishTimeout = setTimeout(() => {
-        setIsPlaying(false);
-        setIsFinished(true);
-    }, cumulativeTime * 1000);
-    sceneTimeoutsRef.current.push(finishTimeout);
-  };
+  useEffect(() => {
+    const audio = audioRef.current;
+    if (!audio) return;
 
-  const handlePlayPause = () => {
-    if (!audioRef.current) return;
-    if (isPlaying) {
-      audioRef.current.pause();
-      clearTimeouts();
-    } else {
-      if (isFinished) { // If finished, restart
-          handleRestart();
+    const handleTimeUpdate = () => {
+      setCurrentTime(audio.currentTime);
+
+      let cumulativeTime = 0;
+      for (let i = 0; i < script.scenes.length; i++) {
+        cumulativeTime += script.scenes[i].durationInSeconds;
+        if (audio.currentTime < cumulativeTime) {
+          if (i !== currentSceneIndex) {
+            setCurrentSceneIndex(i);
+          }
           return;
+        }
       }
-      audioRef.current.play().catch(e => console.error("Audio play failed:", e));
-      scheduleSceneChanges();
+    };
+
+    const handleEnded = () => {
+      setIsPlaying(false);
+      setCurrentSceneIndex(0);
+      setCurrentTime(0);
+      if(audio) audio.currentTime = 0;
+    };
+
+    if (isPlaying) {
+      audio.addEventListener('timeupdate', handleTimeUpdate);
+      audio.addEventListener('ended', handleEnded);
+    }
+
+    return () => {
+      audio.removeEventListener('timeupdate', handleTimeUpdate);
+      audio.removeEventListener('ended', handleEnded);
+    };
+  }, [isPlaying, currentSceneIndex, script.scenes]);
+
+  const togglePlayPause = () => {
+    const audio = audioRef.current;
+    if (!audio) return;
+
+    if (isPlaying) {
+      audio.pause();
+    } else {
+      audio.play();
     }
     setIsPlaying(!isPlaying);
   };
+  
+  const toggleMute = () => {
+    const audio = audioRef.current;
+    if (!audio) return;
+    audio.muted = !isMuted;
+    setIsMuted(!isMuted);
+  };
+  
+  const handleDownload = (url: string | null, fileName: string) => {
+    if (!url) return;
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = fileName;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+  };
 
-  const handleRestart = () => {
-    clearTimeouts();
-    setCurrentSceneIndex(0);
-    setIsFinished(false);
-    if(audioRef.current) {
-        audioRef.current.currentTime = 0;
-        audioRef.current.play().catch(e => console.error("Audio play failed:", e));
-    }
-    scheduleSceneChanges();
-    setIsPlaying(true);
+  if (!currentScene) {
+    return <p>Loading story...</p>;
   }
-
-  const handleMuteToggle = () => {
-      setIsMuted(!isMuted);
-      if(audioRef.current) {
-          audioRef.current.muted = !isMuted;
-      }
-  }
-
-  const handleDownload = (dataUri: string, filename: string) => {
-    const link = document.createElement('a');
-    link.href = dataUri;
-    link.download = filename;
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-  };
-
-  const handleDownloadAllImages = () => {
-    scenesWithImages.forEach((scene) => {
-      // Sanitize title for filename
-      const safeTitle = scene.title.replace(/[^a-z0-9]/gi, '_').toLowerCase();
-      handleDownload(scene.imageDataUri, `scene_${scene.sceneNumber}_${safeTitle}.png`);
-    });
-  };
-
-  const handleDownloadAudio = () => {
-    if (audioDataUri) {
-      const safeTitle = script.storyTitle.replace(/[^a-z0-9]/gi, '_').toLowerCase();
-      handleDownload(audioDataUri, `${safeTitle}_audio.wav`);
-    }
-  };
-
-  useEffect(() => {
-    // Cleanup on unmount
-    return () => clearTimeouts();
-  }, []);
-
-  const dialogueText = currentScene.dialogueAndNarratorLines
-    .map(d => d.characterName === 'Narrator' ? d.line : `${d.characterName}: ${d.line}`)
-    .join('\n');
-
+  
   return (
-    <Card className="mt-8 shadow-lg">
+    <Card className="w-full max-w-lg mx-auto shadow-2xl overflow-hidden mt-8">
       <CardHeader>
-        <div className="flex items-center gap-3">
-          <Film className="h-8 w-8 text-primary" />
-          <CardTitle className="text-3xl">{script.storyTitle}</CardTitle>
-        </div>
-        <CardDescription>Your generated story is ready to play.</CardDescription>
+        <CardTitle className="text-center">{script.storyTitle}</CardTitle>
       </CardHeader>
-      <CardContent className="space-y-4">
-        <div className="relative w-full aspect-[9/16] bg-black rounded-lg overflow-hidden border">
+      <CardContent className="p-0">
+        <div className="aspect-[9/16] relative bg-black overflow-hidden group">
           <Image
             key={currentScene.sceneNumber}
             src={currentScene.imageDataUri}
             alt={currentScene.title}
             layout="fill"
             objectFit="cover"
-            className="animate-kenburns-zoom-in"
-            style={{ animationDuration: `${currentScene.durationInSeconds}s` }}
+            className="transition-transform ease-linear"
+            style={{
+              transform: isPlaying ? 'scale(1.1)' : 'scale(1)',
+              transitionDuration: `${currentScene.durationInSeconds}s`
+            }}
           />
-          {dialogueText && (
-            <div key={`${currentScene.sceneNumber}-dialogue`} className="absolute bottom-0 left-0 right-0 p-4 bg-black/60 animate-slide-in-bottom">
-              <p className="text-white text-center text-lg md:text-xl font-semibold whitespace-pre-wrap">
-                {dialogueText}
-              </p>
-            </div>
-          )}
-          {!isPlaying && (
-            <div className="absolute inset-0 bg-black/50 flex items-center justify-center">
-                 <Button size="icon" className="w-20 h-20 rounded-full" onClick={handlePlayPause}>
-                    {isFinished ? <RotateCcw className="w-10 h-10" /> : <Play className="w-10 h-10" />}
-                </Button>
-            </div>
-          )}
-        </div>
-        <div className="flex items-center justify-center gap-4">
-            <Button variant="ghost" size="icon" onClick={handlePlayPause}>
-                {isPlaying ? <Pause className="w-6 h-6" /> : <Play className="w-6 h-6" />}
-            </Button>
-            <Button variant="ghost" size="icon" onClick={handleRestart}>
-                <RotateCcw className="w-6 h-6" />
-            </Button>
-             <Button variant="ghost" size="icon" onClick={handleMuteToggle}>
-                {isMuted ? <VolumeX className="w-6 h-6" /> : <Volume2 className="w-6 h-6" />}
-            </Button>
+          <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/20 to-transparent" />
+          
+           <div className={`absolute bottom-4 left-4 right-4 p-4 bg-black/50 backdrop-blur-sm rounded-lg text-white transition-all duration-500 ease-out transform ${isPlaying ? 'translate-y-0 opacity-100' : 'translate-y-full opacity-0'}`}>
+            <p className="font-bold text-lg">{currentScene.dialogueAndNarratorLines[0]?.characterName || 'Narrator'}</p>
+            <p className="text-base">{currentScene.dialogueAndNarratorLines.map(line => line.line).join(' ')}</p>
+          </div>
         </div>
 
-        <Separator className="my-4" />
-        
-        <div className="space-y-3 text-center">
-            <h3 className="text-xl font-semibold">Animation Assets</h3>
-            <p className="text-sm text-muted-foreground">
-                Download the generated assets to use in an animation tool or video editor.
-            </p>
-            <div className="flex justify-center gap-4">
-                <Button onClick={handleDownloadAllImages}>
-                    <Download className="mr-2 h-4 w-4" />
-                    Download All Images
+        <div className="p-4 bg-muted/50 space-y-3">
+            <Progress value={(currentTime / totalDuration) * 100} className="h-2" />
+            <div className="flex justify-between items-center text-sm text-muted-foreground">
+                <span>{formatTime(currentTime)}</span>
+                <span>{formatTime(totalDuration)}</span>
+            </div>
+            <div className="flex items-center justify-center gap-4">
+                <Button variant="ghost" size="icon" onClick={toggleMute} className="rounded-full">
+                    {isMuted ? <VolumeX className="h-6 w-6" /> : <Volume2 className="h-6 w-6" />}
                 </Button>
-                {audioDataUri && (
-                    <Button onClick={handleDownloadAudio}>
-                        <Download className="mr-2 h-4 w-4" />
-                        Download Audio
+                <Button variant="default" size="icon" onClick={togglePlayPause} className="h-16 w-16 rounded-full shadow-lg">
+                    {isPlaying ? <Pause className="h-8 w-8" /> : <Play className="h-8 w-8" />}
+                </Button>
+                 <div className="w-10 h-10" />
+            </div>
+        </div>
+
+        <div className="p-4 border-t">
+            <h3 className="font-bold mb-2 text-center">Download Story Assets</h3>
+            <div className="flex flex-col gap-2">
+                <Button variant="outline" onClick={() => handleDownload(audioDataUri, 'voiceover.wav')} disabled={!audioDataUri}>
+                    <Download className="mr-2" /> Download Full Audio
+                </Button>
+                {scenesWithImages.map(scene => (
+                     <Button key={scene.sceneNumber} variant="outline" onClick={() => handleDownload(scene.imageDataUri, `scene_${scene.sceneNumber}.png`)}>
+                        <Download className="mr-2" /> Download Scene {scene.sceneNumber} Image
                     </Button>
-                )}
+                ))}
             </div>
         </div>
 
-        {audioDataUri && <audio ref={audioRef} src={audioDataUri} preload="auto" muted={isMuted} onPlay={()=> setIsPlaying(true)} onPause={()=> setIsPlaying(false)} />}
+        {audioDataUri && (
+          <audio ref={audioRef} src={audioDataUri} muted={isMuted} onEnded={() => setIsPlaying(false)} />
+        )}
       </CardContent>
     </Card>
   );

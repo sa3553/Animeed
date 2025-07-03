@@ -2,35 +2,6 @@
 @tailwind components;
 @tailwind utilities;
 
-@keyframes kenburns-zoom-in {
-  from {
-    transform: scale(1);
-  }
-  to {
-    transform: scale(1.1);
-  }
-}
-
-.animate-kenburns-zoom-in {
-  animation: kenburns-zoom-in 7s ease-out forwards;
-}
-
-@keyframes slide-in-bottom {
-  from {
-    transform: translateY(100%);
-    opacity: 0;
-  }
-  to {
-    transform: translateY(0);
-    opacity: 1;
-  }
-}
-
-.animate-slide-in-bottom {
-  animation: slide-in-bottom 0.5s ease-out forwards;
-}
-
-
 @layer base {
   :root {
     --background: 240 67% 93%; /* Light Lavender */
@@ -128,3 +99,5 @@
     @apply font-headline;
   }
 }
+
+    

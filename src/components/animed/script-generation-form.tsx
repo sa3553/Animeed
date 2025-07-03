@@ -1,7 +1,7 @@
 
 "use client";
 
-import { useState, useRef, useEffect } from 'react';
+import { useState, useRef } from 'react';
 import Image from 'next/image';
 import { useForm, type SubmitHandler } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -16,10 +16,10 @@ import { useToast } from '@/hooks/use-toast';
 import { generateStoryAssets } from '@/ai/flows/generate-story-assets-flow';
 import type { GenerateStoryAssetsOutput } from '@/ai/schemas';
 import { extractTextFromImage } from '@/ai/flows/extract-text-from-image-flow';
-import { Loader2, PencilLine, PlayCircle, Upload, Camera, FileUp, XCircle } from 'lucide-react';
+import { Loader2, PencilLine, Video, Upload, Camera, FileUp, XCircle } from 'lucide-react';
 import { CameraSnapshotDialog } from '@/components/animed/camera-snapshot-dialog';
-import { StoryPlayer } from '@/components/animed/story-player';
 import { Input } from '../ui/input';
+import { StoryPlayer } from './story-player';
 
 const storyStyles = ["Pushpa", "Baahubali", "Sci-fi", "Anime", "Mythological"] as const;
 const animationStyles = ["Standard", "Dynamic Reveal"] as const;
@@ -76,7 +76,6 @@ export function ScriptGenerationForm({ selectedLanguage }: ScriptGenerationFormP
   const [storyAssets, setStoryAssets] = useState<GenerateStoryAssetsOutput | null>(null);
   
   const [uploadedImage, setUploadedImage] = useState<string | null>(null);
-  const [uploadedPdf, setUploadedPdf] = useState<File | null>(null);
   const [isCameraDialogOpen, setIsCameraDialogOpen] = useState(false);
   const [isExtractingText, setIsExtractingText] = useState(false);
 
@@ -102,7 +101,7 @@ export function ScriptGenerationForm({ selectedLanguage }: ScriptGenerationFormP
   const handleImageUpload = (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
     if (file) {
-      if (file.size > 4 * 1024 * 1024) { // 4MB limit for Gemini
+      if (file.size > 4 * 1024 * 1024) { // 4MB limit
         toast({ title: "Image too large", description: "Please select an image smaller than 4MB.", variant: "destructive" });
         return;
       }
@@ -110,8 +109,6 @@ export function ScriptGenerationForm({ selectedLanguage }: ScriptGenerationFormP
       reader.onload = async (e) => {
         const dataUri = e.target?.result as string;
         setUploadedImage(dataUri);
-        setUploadedPdf(null); // Can't have both
-
         setIsExtractingText(true);
         toast({ title: "Image uploaded.", description: "Extracting text from image..." });
         try {
@@ -119,23 +116,12 @@ export function ScriptGenerationForm({ selectedLanguage }: ScriptGenerationFormP
           if (result.extractedText && result.extractedText.trim().length > 0) {
             form.setValue('inputType', 'Answer');
             form.setValue('userProvidedAnswerText', result.extractedText);
-            toast({
-              title: "Text Extracted from Image!",
-              description: "The 'Provide an Answer' field is now filled with the extracted text.",
-            });
+            toast({ title: "Text Extracted!", description: "The 'Provide an Answer' field is now filled." });
           } else {
-            toast({
-              title: "No Text Found",
-              description: "We couldn't find any text in the image. You can still use it as visual context.",
-            });
+            toast({ title: "No Text Found", description: "You can still use the image as visual context." });
           }
         } catch (error) {
-          console.error("OCR Error:", error);
-          toast({
-            title: "Text Extraction Failed",
-            description: "Sorry, we couldn't extract text from the image.",
-            variant: "destructive",
-          });
+          toast({ title: "Text Extraction Failed", variant: "destructive" });
         } finally {
           setIsExtractingText(false);
         }
@@ -144,58 +130,30 @@ export function ScriptGenerationForm({ selectedLanguage }: ScriptGenerationFormP
     }
   };
 
-  const handlePdfUpload = (event: React.ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0];
-    if (file) {
-      setUploadedPdf(file);
-      setUploadedImage(null); // Can't have both
-      toast({ 
-        title: "PDF Upload Not Supported", 
-        description: "Text extraction from PDF is not available. Please take a screenshot of the page and upload it as an image.",
-        duration: 5000,
-      });
-    }
-  };
-  
-  const handleSnapshot = async (dataUri: string) => {
+   const handleSnapshot = async (dataUri: string) => {
     setUploadedImage(dataUri);
-    setUploadedPdf(null); // Can't have both
-    
     setIsExtractingText(true);
     toast({ title: "Image Captured!", description: "Extracting text from snapshot..." });
-    
     try {
         const result = await extractTextFromImage({ imageDataUri: dataUri });
         if (result.extractedText && result.extractedText.trim().length > 0) {
             form.setValue('inputType', 'Answer');
             form.setValue('userProvidedAnswerText', result.extractedText);
-            toast({
-              title: "Text Extracted from Snapshot!",
-              description: "The 'Provide an Answer' field is now filled with the extracted text.",
-            });
+            toast({ title: "Text Extracted!", description: "The 'Provide an Answer' field is now filled." });
         } else {
-            toast({
-              title: "No Text Found",
-              description: "We couldn't find any text in the snapshot. You can still use it as visual context.",
-            });
+            toast({ title: "No Text Found", description: "You can still use the snapshot as visual context." });
         }
     } catch (error) {
-        console.error("OCR Error:", error);
-        toast({
-          title: "Text Extraction Failed",
-          description: "Sorry, we couldn't extract text from the snapshot.",
-          variant: "destructive",
-        });
+        toast({ title: "Text Extraction Failed", variant: "destructive" });
     } finally {
         setIsExtractingText(false);
     }
   };
 
   const onSubmit: SubmitHandler<FormValues> = async (data) => {
-    setStoryAssets(null);
     setIsLoading(true);
+    setStoryAssets(null);
     setLoadingMessage('Generating story assets...');
-
     try {
         const result = await generateStoryAssets({
             promptText: data.inputType === 'Question' ? data.promptText : undefined,
@@ -207,21 +165,22 @@ export function ScriptGenerationForm({ selectedLanguage }: ScriptGenerationFormP
             languageCode: selectedLanguage,
         });
 
-        if (!result) {
-            throw new Error('Failed to generate story assets.');
+        if (!result || !result.scenesWithImages || result.scenesWithImages.length === 0) {
+            throw new Error('Failed to generate story assets or script was empty.');
         }
-
-        toast({ title: "Story Ready!", description: "Your story is ready to be played." });
+        
         setStoryAssets(result);
-
+        toast({ title: "Story Ready!", description: "Your story is ready to be played." });
+        
     } catch (error) {
-        console.error("Error during story generation pipeline:", error);
-        toast({ title: "Generation Error", description: (error as Error).message || "An error occurred during asset generation.", variant: "destructive" });
-    } finally {
         setIsLoading(false);
-        setLoadingMessage('');
+        toast({ title: "Generation Error", description: (error as Error).message, variant: "destructive" });
+    } finally {
+      setIsLoading(false);
     }
   };
+
+  const isBusy = isLoading || isExtractingText;
 
   return (
     <>
@@ -321,19 +280,19 @@ export function ScriptGenerationForm({ selectedLanguage }: ScriptGenerationFormP
               <div className="space-y-2">
                 <FormLabel className="text-lg">Add Visual Context (Optional)</FormLabel>
                 <div className="flex flex-wrap items-center gap-2">
-                    <Button type="button" variant="outline" onClick={() => imageInputRef.current?.click()} disabled={isExtractingText || isLoading}>
+                    <Button type="button" variant="outline" onClick={() => imageInputRef.current?.click()} disabled={isBusy}>
                         <Upload className="mr-2 h-4 w-4" /> Upload Image
                     </Button>
                     <input type="file" ref={imageInputRef} accept="image/*" className="hidden" onChange={handleImageUpload} />
                     
-                    <Button type="button" variant="outline" onClick={() => setIsCameraDialogOpen(true)} disabled={isExtractingText || isLoading}>
+                    <Button type="button" variant="outline" onClick={() => setIsCameraDialogOpen(true)} disabled={isBusy}>
                         <Camera className="mr-2 h-4 w-4" /> Take Photo
                     </Button>
 
-                    <Button type="button" variant="outline" onClick={() => pdfInputRef.current?.click()} disabled={isExtractingText || isLoading}>
+                    <Button type="button" variant="outline" onClick={() => pdfInputRef.current?.click()} disabled={isBusy}>
                         <FileUp className="mr-2 h-4 w-4" /> Upload PDF
                     </Button>
-                    <input type="file" ref={pdfInputRef} accept=".pdf" className="hidden" onChange={handlePdfUpload} />
+                    <input type="file" ref={pdfInputRef} accept=".pdf" className="hidden" />
                 </div>
                 {isExtractingText && (
                   <div className="flex items-center gap-2 text-sm text-muted-foreground p-2 border rounded-md bg-muted/50">
@@ -343,26 +302,20 @@ export function ScriptGenerationForm({ selectedLanguage }: ScriptGenerationFormP
                 )}
               </div>
 
-              {(uploadedImage || uploadedPdf) && (
+              {uploadedImage && (
                 <div className="mt-4 space-y-2">
                   <FormLabel>Attached File</FormLabel>
                   <div className="relative w-fit rounded-md border bg-muted/20 p-2">
                       {uploadedImage && (
                           <Image src={uploadedImage} alt="Uploaded preview" width={100} height={100} className="rounded" />
                       )}
-                      {uploadedPdf && (
-                          <div className="flex items-center gap-2 p-2">
-                              <FileUp className="h-6 w-6 text-primary" />
-                              <span className="text-sm font-medium">{uploadedPdf.name}</span>
-                          </div>
-                      )}
                       <Button 
                           type="button" 
                           variant="ghost" 
                           size="icon" 
                           className="absolute -top-3 -right-3 h-7 w-7 rounded-full bg-background"
-                          onClick={() => { setUploadedImage(null); setUploadedPdf(null); }}
-                          disabled={isExtractingText || isLoading}
+                          onClick={() => { setUploadedImage(null); }}
+                          disabled={isBusy}
                           >
                           <XCircle className="h-6 w-6 text-destructive" />
                       </Button>
@@ -377,7 +330,7 @@ export function ScriptGenerationForm({ selectedLanguage }: ScriptGenerationFormP
                       render={({ field }) => (
                       <FormItem>
                           <FormLabel className="text-lg">Story Style</FormLabel>
-                          <Select onValueChange={field.onChange} defaultValue={field.value} disabled={isLoading}>
+                          <Select onValueChange={field.onChange} defaultValue={field.value} disabled={isBusy}>
                           <FormControl>
                               <SelectTrigger className="text-base">
                               <SelectValue placeholder="Select a story style" />
@@ -399,7 +352,7 @@ export function ScriptGenerationForm({ selectedLanguage }: ScriptGenerationFormP
                       render={({ field }) => (
                       <FormItem>
                           <FormLabel className="text-lg">Animation Style</FormLabel>
-                          <Select onValueChange={field.onChange} defaultValue={field.value} disabled={isLoading}>
+                          <Select onValueChange={field.onChange} defaultValue={field.value} disabled={isBusy}>
                           <FormControl>
                               <SelectTrigger className="text-base">
                               <SelectValue placeholder="Select an animation style" />
@@ -418,8 +371,8 @@ export function ScriptGenerationForm({ selectedLanguage }: ScriptGenerationFormP
                 </div>
             </CardContent>
             <CardFooter>
-              <Button type="submit" disabled={isLoading || isExtractingText} size="lg" className="w-full text-lg">
-                  {isLoading ? <Loader2 className="mr-2 h-5 w-5 animate-spin" /> : <PlayCircle className="mr-2 h-5 w-5" />}
+              <Button type="submit" disabled={isBusy} size="lg" className="w-full text-lg">
+                  {isBusy ? <Loader2 className="mr-2 h-5 w-5 animate-spin" /> : <Video className="mr-2 h-5 w-5" />}
                   {isLoading ? loadingMessage : 'Generate Your Story'}
               </Button>
             </CardFooter>
@@ -428,12 +381,20 @@ export function ScriptGenerationForm({ selectedLanguage }: ScriptGenerationFormP
       </Card>
       
       <CameraSnapshotDialog open={isCameraDialogOpen} onOpenChange={setIsCameraDialogOpen} onSnapshot={handleSnapshot} />
+      
+      {isLoading && !storyAssets && (
+        <Card className="mt-8 shadow-lg">
+          <CardContent className="p-6">
+            <div className="flex flex-col items-center justify-center space-y-4">
+              <Loader2 className="h-12 w-12 animate-spin text-primary" />
+              <p className="text-lg font-medium">{loadingMessage}</p>
+            </div>
+          </CardContent>
+        </Card>
+      )}
 
-      {storyAssets && !isLoading && (
-        <StoryPlayer
-          key={JSON.stringify(storyAssets)} // Re-mount component when assets change
-          assets={storyAssets}
-        />
+      {storyAssets && (
+        <StoryPlayer storyAssets={storyAssets} />
       )}
     </>
   );
