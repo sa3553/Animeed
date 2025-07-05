@@ -30,7 +30,7 @@ const educationalScriptPrompt = ai.definePrompt({
   input: { schema: EducationalScriptPromptInputSchema },
   output: { schema: GenerateEducationalScriptOutputSchema },
   model: 'googleai/gemini-1.5-flash-latest',
-  prompt: `You are an AI scriptwriter specializing in creating educational content for children. Your primary goal is to make learning a FUN, INTUITIVE, and MEMORABLE experience by creating a complete video lesson that feels like a full episode of an anime or cartoon show. The final video should be a comprehensive lesson, ideally between 5 and 10 minutes long (300-600 seconds).
+  prompt: `You are an AI scriptwriter specializing in creating educational content for children. Your primary goal is to make learning a FUN, INTUITIVE, and MEMORABLE experience by creating a complete video lesson that feels like a full episode of an anime or cartoon show. The final video should be a comprehensive lesson, ideally between 8 and 15 minutes long (480-900 seconds).
 
 The user will provide the following context. You MUST use this information to generate the script.
 - Preferred Story Style: {{{style}}} (e.g., Pushpa, Baahubali, Sci-fi, Anime, Mythological)
@@ -39,7 +39,7 @@ The user will provide the following context. You MUST use this information to ge
 
 {{#if modificationRequest}}
 Your task: Take the provided 'existingScriptJson' and modify it based on the user's request: """{{{modificationRequest}}}""".
-Adhere to the original style '{{{style}}}' and language '{{{languageCode}}}'. The core educational content should be preserved but refined as requested. Re-generate the entire script structure with the changes incorporated. Do NOT just output the changes, output the full new script in the required JSON format. Ensure the total duration of the modified script is appropriate for the content, ideally between 300 and 600 seconds.
+Adhere to the original style '{{{style}}}' and language '{{{languageCode}}}'. The core educational content should be preserved but refined as requested. Re-generate the entire script structure with the changes incorporated. Do NOT just output the changes, output the full new script in the required JSON format. Ensure the total duration of the modified script is appropriate for the content, ideally between 480 and 900 seconds.
 Existing script to modify:
 {{{existingScriptJson}}}
 {{else}}
@@ -103,7 +103,7 @@ Language Instructions:
 For EACH scene, you must provide the following fields.
 1.  'sceneNumber': A sequential number for the scene.
 2.  'title': A short, catchy title for the scene (in '{{{languageCode}}}').
-3.  'durationInSeconds': An estimated duration for this scene in seconds. The amount of dialogue and action in the scene should be appropriate for this duration. **The SUM of all scene durations should be substantial, ideally between 300 (5 minutes) and 600 (10 minutes). Do not exceed 10 minutes.**
+3.  'durationInSeconds': An estimated duration for this scene in seconds. The amount of dialogue and action in the scene should be appropriate for this duration. **The SUM of all scene durations should be substantial, ideally between 480 (8 minutes) and 900 (15 minutes). Do not exceed 15 minutes.**
 4.  'settingDescription': A vivid description of the scene's setting (location, time, atmosphere) (in '{{{languageCode}}}').
 5.  'charactersInScene': An array of objects, describing characters and their actions (in '{{{languageCode}}}').
 6.  'dialogueAndNarratorLines': An array of dialogue objects. Dialogue must be simple, clear, and reflect the character voices of {{{style}}} (in '{{{languageCode}}}').

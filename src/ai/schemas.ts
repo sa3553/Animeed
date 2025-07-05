@@ -41,7 +41,7 @@ export type CharacterAction = z.infer<typeof CharacterActionSchema>;
 export const SceneSchema = z.object({
   sceneNumber: z.number().describe('Sequential number of the scene.'),
   title: z.string().describe('A short, catchy title for this scene (in the specified languageCode).'),
-  durationInSeconds: z.number().describe('The estimated duration of this scene in seconds. The total duration of all scenes should be substantial, ideally between 300 (5 minutes) and 600 (10 minutes), but can be shorter if the topic is simple. The total must not exceed 600 seconds.'),
+  durationInSeconds: z.number().describe('The estimated duration of this scene in seconds. The total duration of all scenes should be substantial, ideally between 480 (8 minutes) and 900 (15 minutes), but can be shorter if the topic is simple. The total must not exceed 900 seconds.'),
   settingDescription: z.string().describe("Vivid description of the scene's setting (location, time, atmosphere) (in the specified languageCode)."),
   charactersInScene: z.array(CharacterActionSchema).describe('Characters present in the scene and their key actions or expressions (descriptions in specified languageCode). If no specific characters, this can be empty.'),
   dialogueAndNarratorLines: z.array(DialogueLineSchema).describe('Chronological list of dialogues and narrator lines for this scene (in the specified languageCode).'),
@@ -51,7 +51,7 @@ export type Scene = z.infer<typeof SceneSchema>;
 
 export const GenerateEducationalScriptOutputSchema = z.object({
   storyTitle: z.string().describe('An overall title for the educational story/video (in the specified languageCode).'),
-  scenes: z.array(SceneSchema).describe('An array of scenes that make up the script. The total duration should be appropriate for the content, ideally between 300 and 600 seconds.'),
+  scenes: z.array(SceneSchema).describe('An array of scenes that make up the script. The total duration should be appropriate for the content, ideally between 480 and 900 seconds.'),
   progress: z.string().describe('Progress summary of the script generation.'),
 });
 export type GenerateEducationalScriptOutput = z.infer<
