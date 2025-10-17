@@ -3,8 +3,8 @@ import './globals.css';
 import { Toaster } from "@/components/ui/toaster";
 
 export const metadata: Metadata = {
-  title: 'AnimEd - AI Powered Educational Videos',
-  description: 'Create engaging educational anime videos with AI.',
+  title: 'Masu AI - AI Powered Educational Videos',
+  description: 'Generate engaging anime-style educational videos with AI.',
 };
 
 export default function RootLayout({

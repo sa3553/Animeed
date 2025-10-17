@@ -13,7 +13,9 @@ import {
   type GenerateVoiceOverInput,
   type GenerateVoiceOverOutput,
 } from '@/ai/schemas';
-import wav from 'wav';
+// 'wav' does not ship types; import with require to avoid type issues
+// eslint-disable-next-line @typescript-eslint/no-var-requires
+const wav = require('wav');
 
 // Helper function to convert raw PCM audio data to WAV format
 async function toWav(
@@ -29,9 +31,9 @@ async function toWav(
       bitDepth: sampleWidth * 8,
     });
 
-    const bufs: any[] = [];
+    const bufs: Buffer[] = [];
     writer.on('error', reject);
-    writer.on('data', function (d) {
+    writer.on('data', function (d: Buffer) {
       bufs.push(d);
     });
     writer.on('end', function () {

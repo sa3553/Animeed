@@ -70,9 +70,11 @@ type FormValues = z.infer<typeof formSchema>;
 
 interface ScriptGenerationFormProps {
   selectedLanguage: string;
+  selectedCharacterHint?: string;
+  onScriptGenerated?: (script: GenerateStoryAssetsOutput['script']) => void;
 }
 
-export function ScriptGenerationForm({ selectedLanguage }: ScriptGenerationFormProps) {
+export function ScriptGenerationForm({ selectedLanguage, selectedCharacterHint, onScriptGenerated }: ScriptGenerationFormProps) {
   const [isLoading, setIsLoading] = useState(false);
   const [loadingMessage, setLoadingMessage] = useState('');
   
@@ -224,11 +226,16 @@ export function ScriptGenerationForm({ selectedLanguage }: ScriptGenerationFormP
             style: data.style,
             animationStyle: data.animationStyle,
             languageCode: selectedLanguage,
+            characterHint: selectedCharacterHint,
         });
 
         if (!assets || !assets.scenesWithImages || assets.scenesWithImages.length === 0) {
             throw new Error('Failed to generate story assets or script was empty.');
         }
+
+        try {
+          onScriptGenerated?.(assets.script);
+        } catch {}
 
         setFirstSceneImage(assets.scenesWithImages[0].imageDataUri);
         
