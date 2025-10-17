@@ -63,6 +63,13 @@ The user has provided the following inputs. Adapt your process accordingly to ge
   - If NO text is provided, generate a script that explains or is inspired by the contents of the image. For example, if it's a diagram of a cell, create a script explaining the cell's parts in a very simple way.
 {{/if}}
 
+{{#if characterHint}}
+Additional User Character Hint: "{{{characterHint}}}"
+- CRITICAL: Incorporate at least one main character that clearly matches this hint (e.g., "boy hero", "robot futuristic").
+- Use a consistent name and traits for this character across scenes.
+- Ensure each scene's 'imagePrompt' explicitly references visual cues matching the hint when relevant.
+{{/if}}
+
 **CRITICAL INSTRUCTION FOR A COMPLETE VIDEO LESSON:**
 - **Thorough Explanation:** The video must cover the topic comprehensively, so a student can learn the entire topic just from this video.
 - **Storytelling as the Vehicle:** Don't just list facts. Weave the explanation into a narrative with a clear beginning, middle, and end. The educational points should be crucial to advancing the plot.

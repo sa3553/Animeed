@@ -6,7 +6,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { cn } from '@/lib/utils';
 import { UsersRound, CheckCircle2 } from 'lucide-react';
 
-interface Character {
+export interface Character {
   id: string;
   name: string;
   imageUrl: string;
@@ -22,8 +22,15 @@ const characters: Character[] = [
   { id: 'char6', name: 'Sensei', imageUrl: 'https://placehold.co/150x150.png', dataAiHint: 'teacher wise' },
 ];
 
-export function CharacterGallery() {
-  const [selectedCharacterId, setSelectedCharacterId] = useState<string | null>(characters[0].id);
+interface CharacterGalleryProps {
+  selectedCharacterId?: string;
+  onSelectHint?: (hint: string) => void;
+  onSelectId?: (id: string) => void;
+}
+
+export function CharacterGallery({ selectedCharacterId: controlledId, onSelectHint, onSelectId }: CharacterGalleryProps) {
+  const [uncontrolledId, setUncontrolledId] = useState<string | null>(controlledId ?? characters[0].id);
+  const selectedCharacterId = controlledId ?? uncontrolledId;
 
   return (
     <Card className="shadow-lg">
@@ -43,10 +50,14 @@ export function CharacterGallery() {
                 "relative cursor-pointer rounded-lg border-2 p-2 transition-all duration-200 ease-in-out hover:shadow-xl",
                 selectedCharacterId === character.id ? 'border-primary scale-105 shadow-2xl ring-2 ring-primary' : 'border-transparent hover:border-accent'
               )}
-              onClick={() => setSelectedCharacterId(character.id)}
+              onClick={() => {
+                setUncontrolledId(character.id);
+                onSelectId?.(character.id);
+                onSelectHint?.(character.dataAiHint);
+              }}
               role="button"
               tabIndex={0}
-              onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') setSelectedCharacterId(character.id); }}
+              onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { setUncontrolledId(character.id); onSelectId?.(character.id); onSelectHint?.(character.dataAiHint); } }}
               aria-pressed={selectedCharacterId === character.id}
               aria-label={`Select character ${character.name}`}
             >

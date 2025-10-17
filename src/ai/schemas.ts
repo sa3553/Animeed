@@ -19,6 +19,10 @@ export const GenerateEducationalScriptInputSchema = z.object({
     .optional()
     .describe('The requested animation style, such as "Standard" or "Dynamic Reveal".'),
   languageCode: z.string().describe('The ISO 639-1 code for the desired language of the script text (e.g., "en", "te"). Image prompts should remain in English.'),
+  characterHint: z
+    .string()
+    .optional()
+    .describe('Optional character hint from gallery selection (e.g., "boy hero", "robot futuristic"). Use to shape character names, traits, and image prompts.'),
   existingScriptJson: z.string().optional().describe('The full JSON of the previously generated script, to be modified.'),
   modificationRequest: z.string().optional().describe('A user request to modify the existing script (e.g., "make it simpler", "add a character").'),
 });
@@ -104,6 +108,27 @@ export const GenerateVoiceOverOutputSchema = z.object({
     progress: z.string().describe('Progress summary of the voice-over generation.'),
 });
 export type GenerateVoiceOverOutput = z.infer<typeof GenerateVoiceOverOutputSchema>;
+
+// Quiz generation schemas
+export const QuizQuestionSchema = z.object({
+  question: z.string().describe('The quiz question text in the specified language.'),
+  options: z.array(z.string()).min(2).describe('Multiple choice options.'),
+  answerIndex: z.number().int().min(0).describe('Index in options of the correct answer.'),
+  explanation: z.string().describe('Short explanation for the correct answer, in the specified language.'),
+});
+export type QuizQuestion = z.infer<typeof QuizQuestionSchema>;
+
+export const GenerateQuizInputSchema = z.object({
+  script: GenerateEducationalScriptOutputSchema,
+  languageCode: z.string().describe('Language to generate quiz in.'),
+  numQuestions: z.number().int().min(3).max(15).default(5),
+});
+export type GenerateQuizInput = z.infer<typeof GenerateQuizInputSchema>;
+
+export const GenerateQuizOutputSchema = z.object({
+  questions: z.array(QuizQuestionSchema).min(1),
+});
+export type GenerateQuizOutput = z.infer<typeof GenerateQuizOutputSchema>;
 
 // From: extract-text-from-image-flow.ts
 export const ExtractTextFromImageInputSchema = z.object({

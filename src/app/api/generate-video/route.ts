@@ -78,7 +78,7 @@ export async function POST(request: NextRequest) {
           ],
         })),
         ...scenes.flatMap((scene, index) => {
-            const dialogueText = scene.dialogueAndNarratorLines.map(line => line.line).join(' ');
+            const dialogueText = scene.dialogueAndNarratorLines.map((line: { line: string }) => line.line).join(' ');
             if (!dialogueText) return [];
 
             return [{
